@@ -7,11 +7,11 @@ export const zoneSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const zoneMetaQuery = defineQuery(/* groq */ `
-  *[_type == "zone" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "zone" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const zoneBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "zone" && slug.current == $slug][0]{
+  *[_type == "zone" && slug.current == $slug && ${ROUTABLE}][0]{
     ${TAXON_DETAIL}
   }
 `)

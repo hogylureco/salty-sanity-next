@@ -1,18 +1,24 @@
-import {
-  TaxonomyIndex,
-  generateTaxonomyIndexMetadata,
-} from '@/components/taxonomy/TaxonomyIndex'
+import type { Metadata } from 'next'
 
-const TYPES = ['zone']
-const SEGMENT = 'zones'
-const LABEL = 'Zones'
+import { IndexPage } from '@/components/v2/IndexPage'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { zoneIndexQuery } from '@/lib/sanity/v2/queries/zone'
+import { listTags } from '@/lib/sanity/v2/tags'
 
 export const revalidate = 3600
 
-export function generateMetadata() {
-  return generateTaxonomyIndexMetadata(LABEL)
+export const metadata: Metadata = {
+  title: 'Zones',
+  description: 'Fishing zones, from the beach to offshore.',
 }
 
-export default function Page() {
-  return <TaxonomyIndex types={TYPES} segment={SEGMENT} label={LABEL} />
+export default async function Page() {
+  const items = await sanityFetch({ query: zoneIndexQuery, tags: listTags('zone') })
+  return (
+    <IndexPage
+      title="Zones"
+      crumbs={[{ name: 'Home', href: '/' }, { name: 'Zones' }]}
+      items={items}
+    />
+  )
 }

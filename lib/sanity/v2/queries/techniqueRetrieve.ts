@@ -7,11 +7,11 @@ export const techniqueSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const techniqueMetaQuery = defineQuery(/* groq */ `
-  *[_type == "techniqueRetrieve" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "techniqueRetrieve" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const techniqueBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "techniqueRetrieve" && slug.current == $slug][0]{
+  *[_type == "techniqueRetrieve" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     featuredDiagramUrl,
     featuredDiagramCaption,

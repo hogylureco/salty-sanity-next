@@ -7,11 +7,11 @@ export const baitfishSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const baitfishMetaQuery = defineQuery(/* groq */ `
-  *[_type == "baitfish" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "baitfish" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const baitfishBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "baitfish" && slug.current == $slug][0]{
+  *[_type == "baitfish" && slug.current == $slug && ${ROUTABLE}][0]{
     ${TAXON_DETAIL}
   }
 `)

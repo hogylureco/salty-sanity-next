@@ -7,9 +7,11 @@ import {
   type PostFacet,
   type SpeciesPostItem,
 } from '@/components/species/SpeciesPostGrid'
-import { sanityFetch } from '@/lib/sanity/client'
-import { speciesPostsIndexQuery } from '@/lib/sanity/queries'
-import type { SpeciesPostsIndexQueryResult } from '@/sanity.types'
+import { RefChips } from '@/components/v2/parts'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { speciesPostsIndexQuery } from '@/lib/sanity/v2/queries/speciesPost'
+import { targetSpeciesIndexQuery } from '@/lib/sanity/v2/queries/targetSpecies'
+import { listTags } from '@/lib/sanity/v2/tags'
 
 export const revalidate = 3600
 
@@ -28,7 +30,7 @@ function clean(value: string | null | undefined): string {
 
 /** Resolved, non-null facet refs with a cleaned name (drops nameless items). */
 function facets(
-  list: SpeciesPostsIndexQueryResult[number]['species'],
+  list: ReadonlyArray<{ name: string | null; slug: string | null } | null> | null,
 ): PostFacet[] {
   return (list ?? [])
     .map((f) => (f ? { name: clean(f.name), slug: f.slug ?? null } : null))
@@ -36,10 +38,10 @@ function facets(
 }
 
 export default async function SpeciesPage() {
-  const rows = (await sanityFetch({
-    query: speciesPostsIndexQuery,
-    tags: ['speciesPost', 'targetSpecies'],
-  })) as SpeciesPostsIndexQueryResult
+  const [rows, allSpecies] = await Promise.all([
+    sanityFetch({ query: speciesPostsIndexQuery, tags: listTags('speciesPost', 'targetSpecies') }),
+    sanityFetch({ query: targetSpeciesIndexQuery, tags: listTags('targetSpecies') }),
+  ])
 
   const posts: SpeciesPostItem[] = rows.flatMap((r) => {
     const name = clean(r.name)
@@ -69,6 +71,15 @@ export default async function SpeciesPage() {
       </header>
 
       <SpeciesPostGrid posts={posts} />
+
+      {allSpecies.length > 0 && (
+        <section className="box space-y-3">
+          <h2 className="font-mono text-sm font-semibold uppercase tracking-wider text-header">
+            All species ({allSpecies.length})
+          </h2>
+          <RefChips items={allSpecies} />
+        </section>
+      )}
     </main>
   )
 }

@@ -1,18 +1,24 @@
-import {
-  TaxonomyIndex,
-  generateTaxonomyIndexMetadata,
-} from '@/components/taxonomy/TaxonomyIndex'
+import type { Metadata } from 'next'
 
-const TYPES = ['techniqueRetrieve']
-const SEGMENT = 'techniques'
-const LABEL = 'Techniques'
+import { IndexPage } from '@/components/v2/IndexPage'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { techniquesIndexQuery } from '@/lib/sanity/v2/queries/techniqueRetrieve'
+import { listTags } from '@/lib/sanity/v2/tags'
 
 export const revalidate = 3600
 
-export function generateMetadata() {
-  return generateTaxonomyIndexMetadata(LABEL)
+export const metadata: Metadata = {
+  title: 'Techniques',
+  description: 'Retrieves and techniques, and the approaches and lures they go with.',
 }
 
-export default function Page() {
-  return <TaxonomyIndex types={TYPES} segment={SEGMENT} label={LABEL} />
+export default async function Page() {
+  const items = await sanityFetch({ query: techniquesIndexQuery, tags: listTags('techniqueRetrieve') })
+  return (
+    <IndexPage
+      title="Techniques"
+      crumbs={[{ name: 'Home', href: '/' }, { name: 'Techniques' }]}
+      items={items}
+    />
+  )
 }

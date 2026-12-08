@@ -1,31 +1,34 @@
-import {
-  TaxonomyDetail,
-  generateTaxonomyMetadata,
-  generateTaxonomyStaticParams,
-} from '@/components/taxonomy/TaxonomyDetail'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 
-const TYPES = ['baitfish']
-const SEGMENT = 'baitfish'
-const LABEL = 'Baitfish'
+import { TaxonPage } from '@/components/v2/TaxonPage'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { docMetadata, slugParams } from '@/lib/sanity/v2/page'
+import { baitfishBySlugQuery, baitfishMetaQuery, baitfishSlugsQuery } from '@/lib/sanity/v2/queries/baitfish'
+import { detailTags } from '@/lib/sanity/v2/tags'
+
+const TYPE = 'baitfish'
 
 export const revalidate = 3600
 export const dynamicParams = true
 
 export function generateStaticParams() {
-  return generateTaxonomyStaticParams(TYPES)
+  return slugParams(baitfishSlugsQuery, TYPE)
 }
 
-export function generateMetadata(props: { params: Promise<{ slug: string }> }) {
-  return generateTaxonomyMetadata(TYPES, SEGMENT, props.params)
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params
+  return docMetadata(baitfishMetaQuery, TYPE, slug, 'Baitfish')
 }
 
-export default function Page(props: { params: Promise<{ slug: string }> }) {
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const doc = await sanityFetch({ query: baitfishBySlugQuery, params: { slug }, tags: detailTags(TYPE, slug) })
+  if (!doc) notFound()
   return (
-    <TaxonomyDetail
-      types={TYPES}
-      segment={SEGMENT}
-      label={LABEL}
-      params={props.params}
+    <TaxonPage
+      doc={doc}
+      crumbs={[{ name: 'Home', href: '/' }, { name: 'Baitfish', href: '/baitfish' }, { name: doc.name ?? doc.code }]}
     />
   )
 }

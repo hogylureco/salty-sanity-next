@@ -4,6 +4,22 @@ Exact values to paste into **sanity.io/manage → API → Webhooks → Create we
 This makes a *publish* in Studio invalidate the affected Next.js cache tags within
 seconds, instead of waiting out the 3600s ISR window (which stays as a safety net).
 
+## v2 dataset (current site)
+
+The site now reads dataset `v2` (`lib/sanity/v2`). Point the webhook there:
+
+| Field | v2 value |
+|---|---|
+| **Dataset** | `v2` |
+| **Filter** | `!(_type match "system.*") && !(_type match "sanity.*")`: every content type. Pages render chips and cards from types with no page of their own (mode, platform, state, subSpot), so those must revalidate too. |
+| **Projection** | unchanged (below) |
+| **Include drafts** | **ON while the site reads drafts** (`SANITY_PERSPECTIVE=drafts`, the current default). Turn it OFF when you switch the env to `published`. |
+
+The handler maps each event to `<type>:<slug>`, `<type>`, `refs` and `sitemap`
+(see `lib/sanity/v2/tags.ts`). Every fetch also keeps the hourly fallback.
+
+The production table below is kept for reference.
+
 ## Webhook configuration
 
 | Field | Value |

@@ -7,11 +7,11 @@ export const blogPostSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const blogPostMetaQuery = defineQuery(/* groq */ `
-  *[_type == "blogPost" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "blogPost" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const blogPostBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "blogPost" && slug.current == $slug][0]{
+  *[_type == "blogPost" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     description,
     ${TAGS}

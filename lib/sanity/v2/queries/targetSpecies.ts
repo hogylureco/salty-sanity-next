@@ -7,11 +7,11 @@ export const targetSpeciesSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const targetSpeciesMetaQuery = defineQuery(/* groq */ `
-  *[_type == "targetSpecies" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "targetSpecies" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const targetSpeciesBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "targetSpecies" && slug.current == $slug][0]{
+  *[_type == "targetSpecies" && slug.current == $slug && ${ROUTABLE}][0]{
     ${TAXON_DETAIL}
   }
 `)

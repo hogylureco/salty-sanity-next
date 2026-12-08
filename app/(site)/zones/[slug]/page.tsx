@@ -1,31 +1,34 @@
-import {
-  TaxonomyDetail,
-  generateTaxonomyMetadata,
-  generateTaxonomyStaticParams,
-} from '@/components/taxonomy/TaxonomyDetail'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 
-const TYPES = ['zone']
-const SEGMENT = 'zones'
-const LABEL = 'Zones'
+import { TaxonPage } from '@/components/v2/TaxonPage'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { docMetadata, slugParams } from '@/lib/sanity/v2/page'
+import { zoneBySlugQuery, zoneMetaQuery, zoneSlugsQuery } from '@/lib/sanity/v2/queries/zone'
+import { detailTags } from '@/lib/sanity/v2/tags'
+
+const TYPE = 'zone'
 
 export const revalidate = 3600
 export const dynamicParams = true
 
 export function generateStaticParams() {
-  return generateTaxonomyStaticParams(TYPES)
+  return slugParams(zoneSlugsQuery, TYPE)
 }
 
-export function generateMetadata(props: { params: Promise<{ slug: string }> }) {
-  return generateTaxonomyMetadata(TYPES, SEGMENT, props.params)
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params
+  return docMetadata(zoneMetaQuery, TYPE, slug, 'Zone')
 }
 
-export default function Page(props: { params: Promise<{ slug: string }> }) {
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const doc = await sanityFetch({ query: zoneBySlugQuery, params: { slug }, tags: detailTags(TYPE, slug) })
+  if (!doc) notFound()
   return (
-    <TaxonomyDetail
-      types={TYPES}
-      segment={SEGMENT}
-      label={LABEL}
-      params={props.params}
+    <TaxonPage
+      doc={doc}
+      crumbs={[{ name: 'Home', href: '/' }, { name: 'Zones', href: '/zones' }, { name: doc.name ?? doc.code }]}
     />
   )
 }

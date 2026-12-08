@@ -7,11 +7,11 @@ export const ecPostSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const ecPostMetaQuery = defineQuery(/* groq */ `
-  *[_type == "ecPost" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "ecPost" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const ecPostBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "ecPost" && slug.current == $slug][0]{
+  *[_type == "ecPost" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     description,
     ${TAGS}

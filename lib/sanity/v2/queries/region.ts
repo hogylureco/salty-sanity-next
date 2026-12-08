@@ -7,11 +7,11 @@ export const regionSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const regionMetaQuery = defineQuery(/* groq */ `
-  *[_type == "region" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "region" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const regionBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "region" && slug.current == $slug][0]{
+  *[_type == "region" && slug.current == $slug && ${ROUTABLE}][0]{
     ${TAXON_DETAIL},
     level,
     status,

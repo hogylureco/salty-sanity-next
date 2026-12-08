@@ -7,11 +7,11 @@ export const rodSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const rodMetaQuery = defineQuery(/* groq */ `
-  *[_type == "rod" && slug.current == $slug][0]{ name, moniker, "excerpt": pt::text(description) }
+  *[_type == "rod" && slug.current == $slug && ${ROUTABLE}][0]{ name, moniker, "excerpt": pt::text(description) }
 `)
 
 export const rodBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "rod" && slug.current == $slug][0]{
+  *[_type == "rod" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     mpn,
     moniker,

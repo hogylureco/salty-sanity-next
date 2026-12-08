@@ -7,11 +7,11 @@ export const speciesPostSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const speciesPostMetaQuery = defineQuery(/* groq */ `
-  *[_type == "speciesPost" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "speciesPost" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const speciesPostBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "speciesPost" && slug.current == $slug][0]{
+  *[_type == "speciesPost" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     speciesStack,
     challenges,

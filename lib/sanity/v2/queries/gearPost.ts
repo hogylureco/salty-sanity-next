@@ -18,7 +18,7 @@ export const gearMetaQuery = defineQuery(/* groq */ `
 `)
 
 export const gearPostBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "gearPost" && slug.current == $slug][0]{
+  *[_type == "gearPost" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     family,
     metaTitle,

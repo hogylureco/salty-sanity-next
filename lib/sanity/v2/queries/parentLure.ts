@@ -7,11 +7,11 @@ export const parentLureSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const parentLureMetaQuery = defineQuery(/* groq */ `
-  *[_type == "parentLure" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "parentLure" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const parentLureBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "parentLure" && slug.current == $slug][0]{
+  *[_type == "parentLure" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     lParentURL,
     imageURL,

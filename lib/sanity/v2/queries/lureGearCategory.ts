@@ -7,7 +7,7 @@ export const lureGearCategorySlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const lureGearCategoryBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "lureGearCategory" && slug.current == $slug][0]{
+  *[_type == "lureGearCategory" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     imageURL,
     websiteLink,

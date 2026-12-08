@@ -102,4 +102,17 @@ export interface SpotMapProps {
    * Defaults to a sensible value inside SpotMap.
    */
   minLabelZoom?: number
+  /**
+   * Plain map points with no page of their own (a spot's sub-spots): small
+   * navy dots with a hover label, no navigation. Optional; omitted → none.
+   */
+  points?: MapPoint[]
+}
+
+/** A labelled point with no route (sub-spot). */
+export interface MapPoint {
+  id: string
+  name: string
+  lat: number
+  lng: number
 }

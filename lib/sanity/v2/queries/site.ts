@@ -54,7 +54,8 @@ export const searchIndexQuery = defineQuery(/* groq */ `
       pt::text(historicalAnalysis), pt::text(environmentalFactors),
       pt::text(observationalFactors), pt::text(structureApproach),
       pt::text(gearTechnique), pt::text(QAcaptMike),
-      subtitle, catalogField
+      structureNotes, approachNotes, gearTechniqueText,
+      subtitle, triggerDetail, metaDescription, catalogField
     ]), " ")
   }
 `)

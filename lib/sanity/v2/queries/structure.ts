@@ -1,6 +1,6 @@
 import { defineQuery } from 'next-sanity'
 
-import { HOSTED_APPROACHES, HREF, IDENTITY, LIST_CARD, REF, ROUTABLE, SECTIONS, TAGS } from './fragments'
+import { HOSTED_APPROACHES, IDENTITY, LIST_CARD, REF, ROUTABLE, SECTIONS, TAGS } from './fragments'
 
 export const structureSlugsQuery = defineQuery(/* groq */ `
   *[_type == "structure" && ${ROUTABLE}].slug.current

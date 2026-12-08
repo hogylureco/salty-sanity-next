@@ -7,11 +7,11 @@ export const lureSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const lureMetaQuery = defineQuery(/* groq */ `
-  *[_type == "lureCatalog" && slug.current == $slug][0]{ name, "excerpt": coalesce(pt::text(description), catalogField) }
+  *[_type == "lureCatalog" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": coalesce(pt::text(description), catalogField) }
 `)
 
 export const lureBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "lureCatalog" && slug.current == $slug][0]{
+  *[_type == "lureCatalog" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     mpn,
     upc,

@@ -7,10 +7,10 @@ import {
   FilterableSpotGrid,
   type FilterableSpotItem,
 } from '@/components/spot/FilterableSpotGrid'
-import { sanityFetch } from '@/lib/sanity/client'
-import { fsSpotsQuery } from '@/lib/sanity/queries'
-import { regionForSpot } from '@/lib/taxonomy'
-import type { FsSpotsQueryResult } from '@/sanity.types'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { spotsIndexQuery } from '@/lib/sanity/v2/queries/spot'
+import { listTags } from '@/lib/sanity/v2/tags'
+import { clean, cleanNumber, compact } from '@/lib/sanity/v2/util'
 
 export const revalidate = 3600
 
@@ -21,22 +21,17 @@ export const metadata: Metadata = {
 }
 
 /** Finite-number coord guard (a null/NaN coord must not place a marker at 0,0). */
-function coord(v: number | null): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null
+const coord = cleanNumber
+
+/** Resolved names off a weak-ref name list. */
+function names(list: ReadonlyArray<string | null> | null): string[] {
+  return compact(list)
 }
 
-/** Non-empty resolved names off a weak-ref list (dangling items already dropped). */
-function names(list: Array<{ name: string | null } | null> | null): string[] {
-  return (list ?? [])
-    .map((x) => x?.name)
-    .filter((n): n is string => Boolean(n))
-}
+const isRamp = (pageType: string | null) => clean(pageType) === 'Boat Ramp'
 
 export default async function SpotsIndexPage() {
-  const spots = (await sanityFetch({
-    query: fsSpotsQuery,
-    tags: ['spot'],
-  })) as FsSpotsQueryResult
+  const spots = await sanityFetch({ query: spotsIndexQuery, tags: listTags('spot') })
 
   // Map markers: every FS spot or boat ramp that has coordinates (offshore too).
   const markers: OverviewMarker[] = spots.flatMap((s) => {
@@ -46,11 +41,11 @@ export default async function SpotsIndexPage() {
     return [
       {
         id: s._id,
-        name: s.name ?? s.id ?? s._id,
-        slug: s.slug,
+        name: s.name ?? s.code,
+        slug: clean(s.slug),
         lat,
         lng,
-        kind: s.kind,
+        kind: isRamp(s.pageType) ? ('ramp' as const) : ('spot' as const),
       },
     ]
   })
@@ -58,15 +53,15 @@ export default async function SpotsIndexPage() {
   // Grid: inshore boat spots that have a page (slug), with facets for filtering
   // and coordinates for the static chart thumbnail.
   const gridItems: FilterableSpotItem[] = spots
-    .filter((s) => s.kind === 'spot' && Boolean(s.slug))
+    .filter((s) => !isRamp(s.pageType) && Boolean(clean(s.slug)))
     .map((s) => ({
       _id: s._id,
       name: s.name,
-      id: s.id,
-      slug: s.slug,
+      id: s.code,
+      slug: clean(s.slug),
       lat: coord(s.latitude),
       lng: coord(s.longitude),
-      regionName: regionForSpot(s.id).name,
+      regionName: s.regionName,
       structures: names(s.structures),
       species: names(s.species),
     }))
@@ -78,7 +73,7 @@ export default async function SpotsIndexPage() {
           Spots
         </h1>
         <p className="font-mono text-sm text-header">
-          {gridItems.length} inshore boat spots
+          {gridItems.length} spots
         </p>
       </header>
 

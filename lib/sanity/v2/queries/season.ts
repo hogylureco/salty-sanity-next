@@ -7,11 +7,11 @@ export const seasonSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const seasonMetaQuery = defineQuery(/* groq */ `
-  *[_type == "season" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "season" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const seasonBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "season" && slug.current == $slug][0]{
+  *[_type == "season" && slug.current == $slug && ${ROUTABLE}][0]{
     ${TAXON_DETAIL}
   }
 `)

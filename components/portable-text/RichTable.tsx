@@ -74,7 +74,14 @@ function looksNumeric(text: string): boolean {
  * Guard rails: never throws on ragged/empty rows — renders what exists and warns
  * with the block `_key`, so one bad table can't take down a whole spot page.
  */
-export function RichTable({ value }: { value: RichTableBlockValue | null | undefined }) {
+export function RichTable({
+  value,
+  renderCell,
+}: {
+  value: RichTableBlockValue | null | undefined
+  /** Cell content renderer. Defaults to the spot map; v2 passes PortableBody. */
+  renderCell?: (content: RichTableCellValue['content']) => React.ReactNode
+}) {
   if (!value) return null
 
   const rows = value.rows ?? []
@@ -146,7 +153,11 @@ export function RichTable({ value }: { value: RichTableBlockValue | null | undef
                           : 'font-sans'
                       }`}
                     >
-                      <SpotPortableText value={cell.content} />
+                      {renderCell ? (
+                        renderCell(cell.content)
+                      ) : (
+                        <SpotPortableText value={cell.content} />
+                      )}
                     </td>
                   ))
                 )}

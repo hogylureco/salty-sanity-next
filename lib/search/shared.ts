@@ -7,7 +7,7 @@
 
 /** One indexed record. Shipped verbatim in `/search-index.json`. */
 export type SearchDoc = {
-  /** Stable unique key: `${_type}:${_id}` (uses the real schema `_type`). */
+  /** Stable unique key: a short hash of `url` (unique per page). */
   key: string
   /** Logical facet type (structure + structureType collapse to `structure`). */
   type: LogicalType
@@ -41,6 +41,7 @@ export type LogicalType =
   | 'season'
   | 'zone'
   | 'microSeason'
+  | 'article'
 
 /** Facet display order (most-searched first). Drives grouping in the "All" view. */
 export const TYPE_ORDER: LogicalType[] = [
@@ -58,6 +59,7 @@ export const TYPE_ORDER: LogicalType[] = [
   'season',
   'zone',
   'microSeason',
+  'article',
 ]
 
 /** Human labels for each logical type (facet chips, group headings, type tags). */
@@ -76,6 +78,7 @@ export const TYPE_LABELS: Record<LogicalType, string> = {
   season: 'Seasons',
   zone: 'Zones',
   microSeason: 'Micro Seasons',
+  article: 'Articles',
 }
 
 /** Route segment each logical type deep-links to (`/${segment}/${slug}`). */
@@ -94,4 +97,7 @@ export const SEGMENT_BY_LOGICAL: Record<LogicalType, string> = {
   season: 'seasons',
   zone: 'zones',
   microSeason: 'micro-seasons',
+  // Articles span several routes (/species/posts, /blog, /etiquette, /reports,
+  // /system); v2 records carry their full href, so this segment is unused.
+  article: '',
 }

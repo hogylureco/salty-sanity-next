@@ -7,11 +7,11 @@ export const videoSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const videoMetaQuery = defineQuery(/* groq */ `
-  *[_type == "video" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "video" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const videoBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "video" && slug.current == $slug][0]{
+  *[_type == "video" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     watchURL,
     videoID,

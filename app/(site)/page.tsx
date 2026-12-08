@@ -1,18 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-import { stegaClean } from '@sanity/client/stega'
-
 import { HowToCard } from '@/components/home/HowToCard'
 import { SpeciesChips } from '@/components/home/SpeciesChips'
 import { SpotCard, type SpotCardData } from '@/components/SpotCard'
 import { VideoCard } from '@/components/video/VideoCard'
-import { sanityFetch } from '@/lib/sanity/client'
-import { homepageSeasonQuery } from '@/lib/sanity/queries'
 import { HOMEPAGE_SEASON, type SeasonSpecies } from '@/lib/homepage-season'
-import { bothIdForms } from '@/lib/taxonomy'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { homeQuery } from '@/lib/sanity/v2/queries/site'
+import { listTags } from '@/lib/sanity/v2/tags'
+import { clean } from '@/lib/sanity/v2/util'
 import { formatVideoDate, videoHref, youtubeThumb } from '@/lib/video'
-import type { HomepageSeasonQueryResult } from '@/sanity.types'
 
 // Static + hourly ISR. The three content tags let a Sanity webhook revalidate the
 // homepage the moment a video/spot/speciesPost is (re)tagged — no redeploy.
@@ -28,27 +26,21 @@ export function generateMetadata(): Metadata {
   }
 }
 
-// Ref → season-species lookup, built once. Weak refs may store either id form, so
-// index both. Used to turn a card's matched `_ref`s into ordered species chips.
-const SPECIES_BY_REF = new Map<string, SeasonSpecies>()
-for (const s of season.species) {
-  for (const form of bothIdForms(s.id)) SPECIES_BY_REF.set(form, s)
-}
+// v2 matches the season's species by `targetSpecies` slug (v2 ids differ from
+// production; the slugs are the same). Slug → season species, built once.
+const SPECIES_BY_SLUG = new Map<string, SeasonSpecies>(season.species.map((s) => [s.slug, s]))
 
 /**
- * Map a card's raw matched species refs back to the season's species, in config
- * order (Striper → Albie → Bonito) for visual consistency. `stegaClean` is applied
- * because these strings feed an equality comparison (map lookup). Null-guards the
- * array and every element, and dedupes.
+ * Map a card's matched species slugs back to the season's species, in config
+ * order (Striper → Albie → Bonito). Slugs are stega-cleaned (map lookup).
  */
-function speciesFromRefs(refs: Array<string | null> | null): SeasonSpecies[] {
+function speciesFromSlugs(slugs: ReadonlyArray<string | null> | null): SeasonSpecies[] {
   const hits = new Set<string>()
-  for (const raw of refs ?? []) {
-    if (!raw) continue
-    const match = SPECIES_BY_REF.get(stegaClean(raw))
-    if (match) hits.add(match.id)
+  for (const raw of slugs ?? []) {
+    const match = SPECIES_BY_SLUG.get(clean(raw) ?? '')
+    if (match) hits.add(match.slug)
   }
-  return season.species.filter((s) => hits.has(s.id))
+  return season.species.filter((s) => hits.has(s.slug))
 }
 
 /** Section shell: eyebrow heading + a "View all" link + the grid. */
@@ -82,33 +74,31 @@ function Section({
 }
 
 export default async function HomePage() {
-  const speciesIds = season.species.flatMap((s) => bothIdForms(s.id))
-  const data = (await sanityFetch({
-    query: homepageSeasonQuery,
-    params: { speciesIds },
-    // One tag per content type the sections draw from — a (re)tagged doc of any of
-    // these invalidates the homepage via revalidateTag.
-    tags: ['video', 'spot', 'speciesPost'],
-  })) as HomepageSeasonQueryResult
+  const data = await sanityFetch({
+    query: homeQuery,
+    params: { speciesSlugs: season.species.map((s) => s.slug) },
+    // One tag per content type the sections draw from.
+    tags: listTags('video', 'spot', 'speciesPost', 'targetSpecies'),
+  })
 
   // --- Videos: newest-first, sliced to the section count. `stegaClean` on every
   //     string that enters a URL (slug, videoID, watchURL, region slug). ---
   const videoItems = (data.videos ?? [])
     .map((v) => {
-      const slug = v.slug ? stegaClean(v.slug) : null
-      const videoID = v.videoID ? stegaClean(v.videoID) : null
-      const watchURL = v.watchURL ? stegaClean(v.watchURL) : null
+      const slug = clean(v.slug)
+      const videoID = clean(v.videoID)
+      const watchURL = clean(v.watchURL)
       const internalHref = slug ? `/videos/${slug}` : null
       const href = internalHref ?? videoHref(watchURL, videoID)
       if (!href) return null
       return {
         key: v._id,
-        species: speciesFromRefs(v.speciesRefs),
+        species: speciesFromSlugs(v.speciesSlugs),
         props: {
-          title: v.title ?? 'Untitled video',
+          title: v.name ?? 'Untitled video',
           date: formatVideoDate(v.videoFilmDate),
-          regionName: v.region?.name ?? null,
-          regionSlug: v.region?.slug ? stegaClean(v.region.slug) : null,
+          regionName: v.regionName ?? null,
+          regionSlug: clean(v.regionSlug),
           thumbnailUrl: youtubeThumb(videoID),
           href,
           external: internalHref === null,
@@ -124,12 +114,12 @@ export default async function HomePage() {
     .slice(0, season.counts.spots)
     .map((s) => ({
       key: s._id,
-      species: speciesFromRefs(s.speciesRefs),
+      species: speciesFromSlugs(s.speciesSlugs),
       spot: {
         _id: s._id,
         name: s.name,
-        id: s.id ? stegaClean(s.id) : null,
-        slug: s.slug ? stegaClean(s.slug) : null,
+        id: clean(s.code),
+        slug: clean(s.slug),
         summary: s.summary ?? null,
       } satisfies SpotCardData,
     }))
@@ -140,9 +130,9 @@ export default async function HomePage() {
     .map((h) => ({
       key: h._id,
       title: h.name ?? 'Untitled guide',
-      slug: h.slug ? stegaClean(h.slug) : null,
+      slug: clean(h.slug),
       excerpt: h.excerpt ?? null,
-      species: speciesFromRefs(h.speciesRefs),
+      species: speciesFromSlugs(h.speciesSlugs),
     }))
 
   const gridClass = 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3'

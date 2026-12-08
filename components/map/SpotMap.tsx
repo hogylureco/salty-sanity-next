@@ -103,6 +103,14 @@ const nearbyIcon = L.divIcon({
   popupAnchor: [0, -8],
 })
 
+/** Sub-spot point: a small navy dot, below the nearby markers in emphasis. */
+const pointIcon = L.divIcon({
+  className: 'spot-map-marker spot-map-marker--point',
+  html: `<span style="display:block;width:9px;height:9px;background:${NAVY};border:2px solid #fff;border-radius:50%;box-shadow:0 0 2px rgba(0,0,0,.5)"></span>`,
+  iconSize: [9, 9],
+  iconAnchor: [4.5, 4.5],
+})
+
 // Shared font stack for the label chips (IBM Plex Sans via the design token).
 const LABEL_FONT = 'var(--font-sans), system-ui, sans-serif'
 
@@ -223,6 +231,7 @@ export default function SpotMap({
   fitNearbyBounds = false,
   showLabels = true,
   minLabelZoom = DEFAULT_MIN_LABEL_ZOOM,
+  points = [],
 }: SpotMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -240,6 +249,11 @@ export default function SpotMap({
   useEffect(() => {
     nearbyRef.current = nearby
   }, [nearby])
+  const pointsRef = useRef(points)
+  const pointsKey = points.map((p) => `${p.id}@${p.lat},${p.lng}`).join(',')
+  useEffect(() => {
+    pointsRef.current = points
+  }, [points])
 
   useEffect(() => {
     if (latNum === null || lngNum === null || !containerRef.current) return
@@ -366,6 +380,13 @@ export default function SpotMap({
       }
     }
 
+    // Sub-spot points: hover label only, no click target (they have no page).
+    for (const p of pointsRef.current) {
+      const title = cleanTitle(p.name)
+      const marker = L.marker([p.lat, p.lng], { icon: pointIcon, keyboard: false }).addTo(map)
+      if (title) marker.bindTooltip(title, { direction: 'top', offset: [0, -6] })
+    }
+
     // Clutter control: permanent labels overlap fast, so below `minLabelZoom` the
     // nearby labels are suppressed (the current-spot label always stays). Bind /
     // unbind the permanent tooltips on zoom crossing the threshold — no collision
@@ -428,6 +449,7 @@ export default function SpotMap({
     name,
     sstOverlay,
     nearbyKey,
+    pointsKey,
     fitNearbyBounds,
     showLabels,
     minLabelZoom,

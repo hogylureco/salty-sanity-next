@@ -1,125 +1,71 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
-import { JsonLd } from '@/components/JsonLd'
-import {
-  SpotPortableText,
-  type PortableTextValue,
-} from '@/components/portable-text/SpotPortableText'
-import { breadcrumbList } from '@/lib/jsonld'
-import { sanityFetch } from '@/lib/sanity/client'
+import { ContentPage } from '@/components/v2/ContentPage'
+import { Facts, Panel, RefChips, RodGrid } from '@/components/v2/parts'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { docMetadata, slugParams } from '@/lib/sanity/v2/page'
 import {
   speciesPostBySlugQuery,
+  speciesPostMetaQuery,
   speciesPostSlugsQuery,
-} from '@/lib/sanity/queries'
-import type {
-  SpeciesPostBySlugQueryResult,
-  SpeciesPostSlugsQueryResult,
-} from '@/sanity.types'
+} from '@/lib/sanity/v2/queries/speciesPost'
+import { detailTags } from '@/lib/sanity/v2/tags'
+import { compact } from '@/lib/sanity/v2/util'
+
+const TYPE = 'speciesPost'
 
 export const revalidate = 3600
 export const dynamicParams = true
 
-export async function generateStaticParams() {
-  const slugs = (await sanityFetch({
-    query: speciesPostSlugsQuery,
-    tags: ['speciesPost'],
-  })) as SpeciesPostSlugsQueryResult
-  return slugs
-    .filter((s): s is { slug: string } => Boolean(s.slug))
-    .map((s) => ({ slug: s.slug }))
+export function generateStaticParams() {
+  return slugParams(speciesPostSlugsQuery, TYPE)
 }
 
-async function getPost(slug: string): Promise<SpeciesPostBySlugQueryResult> {
-  return (await sanityFetch({
-    query: speciesPostBySlugQuery,
-    params: { slug },
-    tags: ['speciesPost', `speciesPost:${slug}`],
-  })) as SpeciesPostBySlugQueryResult
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params
+  return docMetadata(speciesPostMetaQuery, TYPE, slug, 'Species guide')
 }
 
-export async function generateMetadata(props: {
-  params: Promise<{ slug: string }>
-}): Promise<Metadata> {
-  const { slug } = await props.params
-  const post = await getPost(slug)
-  if (!post) return {}
-  const description = post.descriptionText
-    ? post.descriptionText.replace(/\s+/g, ' ').trim().slice(0, 155)
-    : undefined
-  return { title: post.name ?? 'Species Post', description }
-}
-
-export default async function SpeciesPostPage(props: {
-  params: Promise<{ slug: string }>
-}) {
-  const { slug } = await props.params
-  const post = await getPost(slug)
-  if (!post) notFound()
-
-  const title = post.name ?? post.id ?? post._id
-  const species = (post.species ?? []).filter(
-    (s): s is { name: string | null; slug: string | null } => Boolean(s?.name),
-  )
-
+export default async function SpeciesPostPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const doc = await sanityFetch({ query: speciesPostBySlugQuery, params: { slug }, tags: detailTags(TYPE, slug) })
+  if (!doc) notFound()
+  const species = compact(doc.targetSpecies)[0]
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
-      <nav
-        aria-label="Breadcrumb"
-        className="font-mono text-xs uppercase tracking-wider text-header"
-      >
-        <Link href="/" className="hover:text-green-dark">
-          Home
-        </Link>{' '}
-        {'›'}{' '}
-        <Link href="/species" className="hover:text-green-dark">
-          Species
-        </Link>{' '}
-        {'›'} {title}
-      </nav>
-
-      <header className="space-y-3">
-        <h1 className="font-mono text-3xl font-bold leading-tight text-header sm:text-4xl">
-          {title}
-        </h1>
-        {species.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {species.map((s) =>
-              s.slug ? (
-                <Link
-                  key={s.name}
-                  href={`/species/${s.slug}`}
-                  className="rounded-[3px] bg-green-dark/15 px-2 py-0.5 font-mono text-xs uppercase tracking-wider text-green-dark hover:bg-green-dark/25"
-                >
-                  {s.name}
-                </Link>
-              ) : (
-                <span
-                  key={s.name}
-                  className="rounded-[3px] bg-body px-2 py-0.5 font-mono text-xs uppercase tracking-wider text-header/70"
-                >
-                  {s.name}
-                </span>
-              ),
-            )}
+    <ContentPage
+      doc={doc}
+      crumbs={[
+        { name: 'Home', href: '/' },
+        { name: 'Species', href: '/species' },
+        ...(species ? [{ name: species.name ?? species.code, href: species.href ?? undefined }] : []),
+        { name: doc.name ?? doc.code },
+      ]}
+      eyebrow={doc.pageType}
+      facts={
+        <Facts
+          rows={[
+            ['Code', <code key="c" className="font-mono">{doc.code}</code>],
+            ['Post type', doc.postType?.name],
+            ['Stack', doc.speciesStack],
+            ['Challenges', Array.isArray(doc.challenges) ? doc.challenges.join(', ') : doc.challenges],
+          ]}
+        />
+      }
+      aside={
+        compact(doc.conservation).length > 0 && (
+          <div className="box">
+            <p className="mb-1.5 font-mono text-xs font-semibold uppercase tracking-wide text-header">Conservation</p>
+            <RefChips items={doc.conservation} />
           </div>
-        )}
-      </header>
-
-      {post.description && (
-        <div className="box">
-          <SpotPortableText value={post.description as PortableTextValue} />
-        </div>
+        )
+      }
+    >
+      {compact(doc.rods).length > 0 && (
+        <Panel title="Rods">
+          <RodGrid items={doc.rods} />
+        </Panel>
       )}
-
-      <JsonLd
-        data={breadcrumbList([
-          { name: 'Home', path: '/' },
-          { name: 'Species', path: '/species' },
-          { name: title },
-        ])}
-      />
-    </main>
+    </ContentPage>
   )
 }

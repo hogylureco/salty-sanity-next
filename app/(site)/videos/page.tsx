@@ -5,10 +5,11 @@ import {
   type FilterVideo,
   type VideoFacetGroup,
 } from '@/components/video/FilterableVideoGrid'
-import { sanityFetch } from '@/lib/sanity/client'
-import { videosIndexQuery } from '@/lib/sanity/queries'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { videosIndexQuery } from '@/lib/sanity/v2/queries/video'
+import { listTags } from '@/lib/sanity/v2/tags'
+import { clean } from '@/lib/sanity/v2/util'
 import { formatVideoCategory, formatVideoDate, youtubeThumb } from '@/lib/video'
-import type { VideosIndexQueryResult } from '@/sanity.types'
 
 export const revalidate = 3600
 
@@ -35,24 +36,22 @@ function names(list: Array<string | null> | null): string[] {
 }
 
 export default async function VideosIndexPage() {
-  const videos = (await sanityFetch({
-    query: videosIndexQuery,
-    tags: ['video'],
-  })) as VideosIndexQueryResult
+  const videos = await sanityFetch({ query: videosIndexQuery, tags: listTags('video') })
 
   // Build each video's card props + per-facet values.
   const items: FilterVideo[] = videos.flatMap((v) => {
-    if (!v.slug) return []
+    const slug = clean(v.slug)
+    if (!slug) return []
     const category = formatVideoCategory(v.videoCategory)
     return [
       {
         _id: v._id,
-        title: v.title ?? 'Untitled video',
+        title: v.name ?? 'Untitled video',
         date: formatVideoDate(v.videoFilmDate),
         regionName: v.region?.name ?? null,
         regionSlug: v.region?.slug ?? null,
-        thumbnailUrl: youtubeThumb(v.videoID),
-        href: `/videos/${v.slug}`,
+        thumbnailUrl: youtubeThumb(clean(v.videoID)),
+        href: `/videos/${slug}`,
         facets: {
           species: names(v.species),
           gearCategories: names(v.gearCategories),

@@ -7,11 +7,11 @@ export const reportSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const reportMetaQuery = defineQuery(/* groq */ `
-  *[_type == "report" && slug.current == $slug][0]{ name, displayName, "excerpt": pt::text(description) }
+  *[_type == "report" && slug.current == $slug && ${ROUTABLE}][0]{ name, displayName, "excerpt": pt::text(description) }
 `)
 
 export const reportBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "report" && slug.current == $slug][0]{
+  *[_type == "report" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     displayName,
     imageURL,

@@ -1,72 +1,52 @@
 import type { MetadataRoute } from 'next'
 
-import { client } from '@/lib/sanity/client'
-import { sitemapSpotsQuery, sitemapTaxonomyQuery } from '@/lib/sanity/queries'
-import {
-  ALL_TAXONOMY_TYPES,
-  SEGMENT_BY_TYPE,
-  SITE_URL,
-  TAXONOMIES,
-} from '@/lib/taxonomy'
+import { sanityFetch } from '@/lib/sanity/v2/client'
+import { sitemapQuery } from '@/lib/sanity/v2/queries/site'
+import { clean, compact } from '@/lib/sanity/v2/util'
+import { SITE_URL } from '@/lib/taxonomy'
 
 /**
- * The ONE place in the repo that overrides the Phase 1 dev-drafts default: a
- * sitemap must list only PUBLISHED URLs. In dev the default client reads the
- * `drafts` perspective, which would emit draft-only paths that 404 in
- * production — worse than no sitemap. So we force `published` here explicitly.
+ * Every v2 page. Reads through the same client as the pages, so the sitemap
+ * lists exactly what the site serves: while the site reads drafts
+ * (SANITY_PERSPECTIVE=drafts) that includes draft-only pages; switching the
+ * env to `published` switches both together.
  */
-const publishedClient = client.withConfig({
-  perspective: 'published',
-  useCdn: true,
-})
-
 export const revalidate = 3600
 
-type SlugRow = { slug: string | null; _updatedAt: string }
-type TaxonomyRow = SlugRow & { _type: string }
+const INDEX_ROUTES = [
+  '/',
+  '/spots',
+  '/regions',
+  '/zones',
+  '/seasons',
+  '/micro-seasons',
+  '/species',
+  '/baitfish',
+  '/structures',
+  '/approaches',
+  '/techniques',
+  '/gear',
+  '/gear/rods',
+  '/parent-lures',
+  '/lures',
+  '/system',
+  '/blog',
+  '/etiquette',
+  '/videos',
+  '/reports',
+]
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Tagged 'spot' so the revalidate handler (which emits 'spot' on every spot
-  // AND taxonomy publish) refreshes the sitemap without a redeploy.
-  const [spots, taxonomy] = await Promise.all([
-    publishedClient.fetch(
-      sitemapSpotsQuery,
-      {},
-      { next: { tags: ['spot'] } },
-    ) as Promise<SlugRow[]>,
-    publishedClient.fetch(
-      sitemapTaxonomyQuery,
-      { types: ALL_TAXONOMY_TYPES },
-      { next: { tags: ['spot'] } },
-    ) as Promise<TaxonomyRow[]>,
-  ])
-
+  const rows = await sanityFetch({ query: sitemapQuery, tags: ['sitemap'] })
   const now = new Date()
-  const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${SITE_URL}/`, lastModified: now },
-    { url: `${SITE_URL}/spots`, lastModified: now },
-    ...TAXONOMIES.map((t) => ({
-      url: `${SITE_URL}/${t.segment}`,
-      lastModified: now,
-    })),
-  ]
-
-  const spotRoutes: MetadataRoute.Sitemap = spots
-    .filter((s) => s.slug)
-    .map((s) => ({
-      url: `${SITE_URL}/spots/${s.slug}`,
-      lastModified: new Date(s._updatedAt),
-    }))
-
-  // structure + structureType both map to /structures, so dedupe by URL.
   const seen = new Set<string>()
-  const taxonomyRoutes: MetadataRoute.Sitemap = taxonomy
-    .filter((t) => t.slug && SEGMENT_BY_TYPE[t._type])
-    .map((t) => ({
-      url: `${SITE_URL}/${SEGMENT_BY_TYPE[t._type]}/${t.slug}`,
-      lastModified: new Date(t._updatedAt),
-    }))
-    .filter((r) => (seen.has(r.url) ? false : (seen.add(r.url), true)))
-
-  return [...staticRoutes, ...spotRoutes, ...taxonomyRoutes]
+  const pages = compact(
+    rows.map((r) => {
+      const href = clean(r.href)
+      if (!href || seen.has(href)) return null
+      seen.add(href)
+      return { url: `${SITE_URL}${href}`, lastModified: new Date(r._updatedAt) }
+    }),
+  )
+  return [...INDEX_ROUTES.map((path) => ({ url: `${SITE_URL}${path}`, lastModified: now })), ...pages]
 }

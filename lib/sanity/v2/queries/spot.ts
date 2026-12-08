@@ -8,7 +8,7 @@ export const spotSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const spotMetaQuery = defineQuery(/* groq */ `
-  *[_type == "spot" && slug.current == $slug][0]{
+  *[_type == "spot" && slug.current == $slug && ${ROUTABLE}][0]{
     name,
     "code": coalesce(code, _id),
     "excerpt": pt::text(coalesce(spotCard, intro, captMikeNotes, historicalAnalysis))
@@ -16,7 +16,7 @@ export const spotMetaQuery = defineQuery(/* groq */ `
 `)
 
 export const spotBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "spot" && slug.current == $slug][0]{
+  *[_type == "spot" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     spotId,
     version,

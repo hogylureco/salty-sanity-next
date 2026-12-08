@@ -7,11 +7,11 @@ export const systemArticleSlugsQuery = defineQuery(/* groq */ `
 `)
 
 export const systemArticleMetaQuery = defineQuery(/* groq */ `
-  *[_type == "systemArticle" && slug.current == $slug][0]{ name, "excerpt": pt::text(description) }
+  *[_type == "systemArticle" && slug.current == $slug && ${ROUTABLE}][0]{ name, "excerpt": pt::text(description) }
 `)
 
 export const systemArticleBySlugQuery = defineQuery(/* groq */ `
-  *[_type == "systemArticle" && slug.current == $slug][0]{
+  *[_type == "systemArticle" && slug.current == $slug && ${ROUTABLE}][0]{
     ${IDENTITY},
     part,
     postNumber,

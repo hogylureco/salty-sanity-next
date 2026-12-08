@@ -33,8 +33,9 @@ export const client = createClient({
 
 /**
  * Every v2 query goes through here. `tags` drive on-demand revalidation from the
- * webhook (see lib/sanity/v2/tags.ts); tagged fetches are cached until a tag is
- * revalidated, untagged ones fall back to time-based revalidation.
+ * webhook (see lib/sanity/v2/tags.ts). Every fetch also keeps a time-based
+ * fallback: while the site reads drafts, draft edits fire no publish webhook,
+ * so the hourly revalidation is what picks them up.
  */
 export async function sanityFetch<const QueryString extends string>({
   query,
@@ -49,7 +50,7 @@ export async function sanityFetch<const QueryString extends string>({
 }) {
   return client.fetch(query, params, {
     next: {
-      revalidate: tags.length ? false : revalidate,
+      revalidate,
       tags: [V2_TAG, ...tags],
     },
   })
