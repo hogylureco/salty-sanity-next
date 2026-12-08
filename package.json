@@ -9,7 +9,9 @@
     "lint": "eslint",
     "typegen": "sanity schema extract && sanity typegen generate",
     "simulate-webhook": "tsx scripts/simulate-webhook.ts",
-    "publish-all": "tsx scripts/publish-all.ts"
+    "publish-all": "tsx scripts/publish-all.ts",
+    "schema:v2": "tsx --env-file-if-exists=.env.local scripts/v2/extract-schema.ts",
+    "typegen:v2": "npm run schema:v2 && SANITY_TYPEGEN_TARGET=v2 sanity typegen generate"
   },
   "dependencies": {
     "@builder.io/sdk-react": "^5.2.4",
