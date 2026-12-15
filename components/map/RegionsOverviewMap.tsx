@@ -149,7 +149,7 @@ export default function RegionsOverviewMap({
 
   return (
     <div>
-      <div className="relative">
+      <div className="relative isolate">
         <div
           ref={containerRef}
           style={{ height: OVERVIEW_HEIGHT, width: '100%' }}

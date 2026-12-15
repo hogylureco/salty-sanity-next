@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 /**
  * Leaflet-free shared constants/types. Kept separate so `SpotMapLoader` can
  * import them WITHOUT statically importing `SpotMap` (which pulls Leaflet and
@@ -34,10 +36,22 @@ export interface OverviewMarker {
   lat: number
   lng: number
   kind: 'spot' | 'ramp'
+  /** facet key → values, for the optional filter overlay (see `facets`). */
+  facets?: Record<string, string[]>
 }
 
 export interface SpotsOverviewMapProps {
   markers: OverviewMarker[]
+  /**
+   * When set, a checkbox filter panel is overlaid on the right of the chart,
+   * one group per facet, hiding markers that don't match.
+   */
+  facets?: Array<{ key: string; label: string }>
+  /**
+   * An extra tab after "Boat Ramps" in the button row (e.g. "Nearby Regions"):
+   * when selected, `content` replaces the chart.
+   */
+  extraTab?: { label: string; count: number; content: ReactNode }
 }
 
 /** One marker on the /regions overview map — coloured by its region. */
@@ -90,18 +104,11 @@ export interface SpotMapProps {
    */
   fitNearbyBounds?: boolean
   /**
-   * Draw always-visible name labels (permanent tooltips): the current spot's
-   * navy chip and the nearby spots' seafoam "NEARBY" chips. On by default; an
-   * embed can pass false to opt every label out. The current-spot label shows at
-   * any zoom; nearby labels are gated by `minLabelZoom`.
+   * Draw name labels: the current spot's always-visible navy chip and the
+   * nearby spots' "NEARBY" chips, which show on hover only. On by default; an
+   * embed can pass false to opt every label out.
    */
   showLabels?: boolean
-  /**
-   * Zoom at/above which nearby-spot labels appear; below it they're suppressed
-   * (only the current-spot label stays) to keep a zoomed-out chart uncluttered.
-   * Defaults to a sensible value inside SpotMap.
-   */
-  minLabelZoom?: number
   /**
    * Plain map points with no page of their own (a spot's sub-spots): small
    * navy dots with a hover label, no navigation. Optional; omitted → none.

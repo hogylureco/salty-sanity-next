@@ -103,3 +103,41 @@ body {
     max-width: 1800px;
   }
 }
+
+/*
+ * Anchor offsets. Section anchors carry `scroll-mt-28` (112px); the sticky
+ * stack is the site header, whose live height grows when a page's breadcrumb
+ * row slides in (spot and video pages). Scroll padding adds to scroll-margin,
+ * so pad by however much the header (+ an 8px gap) exceeds 112px; zero while
+ * the header is shorter. `--site-header-h` is set by HeaderHeightVar.
+ */
+html {
+  scroll-padding-top: max(0px, calc(var(--site-header-h, 4rem) + 0.5rem - 7rem));
+}
+
+/*
+ * Full-width narrative. Portable Text (and the spot page's plain-text Prose)
+ * caps paragraphs, headings, lists and quotes at a 68ch reading measure with
+ * `max-w-[68ch]`. Inside a `.measure-full` container that cap is lifted so the
+ * text runs the full width of its column. Used by the spot page's sections
+ * column; everywhere else keeps the 68ch measure. Unlayered, so it wins over
+ * the Tailwind utility. (An attribute selector, because the build drops a
+ * rule written against the escaped utility class name.)
+ */
+.measure-full [class~='max-w-[68ch]'] {
+  max-width: none;
+}
+
+/*
+ * Portable Text images at 75% of their section's width (desktop). Wrap a
+ * section in `.images-75`; standalone figures and figure grids rendered by
+ * PortableBody (`.pt-figure`, `.pt-figure-grid`) shrink to three-quarters.
+ * Phones keep full width, where 75% would be too small to read a diagram.
+ */
+@media (min-width: 1024px) {
+  .images-75 .pt-figure,
+  .images-75 .pt-figure-grid {
+    width: 75%;
+  }
+}
+

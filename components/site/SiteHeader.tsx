@@ -1,12 +1,19 @@
 import Link from 'next/link'
 
+import { HeaderHeightVar } from '@/components/site/HeaderHeightVar'
+import { SITE_HEADER_ID, SITE_HEADER_SLOT_ID } from '@/components/site/headerIds'
 import { SiteSearch } from '@/components/site/SiteSearch'
 
 /**
  * Primary site header. Sticky below the announcement bar. Server component; the
- * only interactive island is <SiteSearch />, a client component that lazily
- * loads the static search index on first focus.
+ * interactive islands are <SiteSearch /> (lazily loads the static search index
+ * on first focus) and <HeaderHeightVar /> (publishes the header's live height).
+ *
+ * `#site-header-slot` is an empty mount point at the header's bottom edge. A
+ * page can portal a row into it (the spot page's sticky breadcrumbs slide down
+ * there on scroll) so the row is part of the sticky header itself.
  */
+
 const NAV_LINKS: Array<{ label: string; href: string }> = [
   { label: "Capt. Mike's System", href: '/system' },
   { label: 'Spots', href: '/spots' },
@@ -19,7 +26,7 @@ const NAV_LINKS: Array<{ label: string; href: string }> = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-body bg-box/95 backdrop-blur supports-[backdrop-filter]:bg-box/80">
+    <header id={SITE_HEADER_ID} className="sticky top-0 z-40 border-b border-body bg-box/95 backdrop-blur supports-[backdrop-filter]:bg-box/80">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
         {/* Wordmark */}
         <Link
@@ -67,6 +74,10 @@ export function SiteHeader() {
           ))}
         </ul>
       </nav>
+
+      {/* Page-provided row (see header comment). Empty on most pages. */}
+      <div id={SITE_HEADER_SLOT_ID} />
+      <HeaderHeightVar targetId={SITE_HEADER_ID} />
     </header>
   )
 }

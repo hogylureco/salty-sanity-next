@@ -112,8 +112,8 @@ export function RichTable({
     'border-t border-body px-3 py-2 align-top text-sm [&_p]:my-0 [&_p]:max-w-none'
 
   return (
-    // `relative` hosts the right-edge scroll fade; keep the overflow-x wrapper.
-    <div className="relative my-6">
+    // Full width of its column; scrolls sideways if the table is wider.
+    <div className="my-6 w-full">
       <div className="overflow-x-auto" style={{ overflowX: 'auto' }}>
         <table className="w-full border-collapse">
           {showColumnHeaders && (
@@ -166,11 +166,6 @@ export function RichTable({
           </tbody>
         </table>
       </div>
-      {/* Scroll affordance: a subtle right-edge fade hinting horizontal scroll. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-white/90 to-transparent"
-      />
     </div>
   )
 }

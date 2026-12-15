@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { useRouter } from 'next/navigation'
 
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
+import { FacetPanel, matchesFacets, useFacetGroups, type Selection } from '@/components/ui/facets'
 import { WORKER_URL } from '@/lib/worker'
 
 import { type SpotsOverviewMapProps } from './mapConstants'
@@ -52,6 +53,7 @@ const rampIcon = L.divIcon({
 type Filter = 'all' | 'spot' | 'ramp'
 
 interface Tracked {
+  id: string
   marker: L.Marker
   kind: 'spot' | 'ramp'
   name: string
@@ -59,7 +61,9 @@ interface Tracked {
   slug: string | null
 }
 
-export default function SpotsOverviewMap({ markers }: SpotsOverviewMapProps) {
+const NO_FACETS: NonNullable<SpotsOverviewMapProps['facets']> = []
+
+export default function SpotsOverviewMap({ markers, facets = NO_FACETS, extraTab }: SpotsOverviewMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const groupsRef = useRef<{ spot: L.LayerGroup; ramp: L.LayerGroup } | null>(
@@ -71,10 +75,25 @@ export default function SpotsOverviewMap({ markers }: SpotsOverviewMapProps) {
   const labelZoomRef = useRef<number>(Infinity)
   const router = useRouter()
   const [filter, setFilter] = useState<Filter>('all')
+  // The optional extra tab (e.g. Nearby Regions) swaps the chart for its content.
+  const [extraOpen, setExtraOpen] = useState(false)
   // Whether marker names are shown as permanent labels (zoom ≥ threshold).
   // Drives the corner hint, which is only useful while labels are still hidden —
   // below the threshold you hover a marker to read its name instead.
   const [namesVisible, setNamesVisible] = useState(false)
+  // The optional facet filter overlaid on the chart.
+  const facetGroups = useFacetGroups(markers, facets)
+  const [selected, setSelected] = useState<Selection>({})
+  // Open beside the chart on desktop; closed on smaller screens, where the
+  // panel would cover most of the chart. (Client-only component: `window` is
+  // there on first render.)
+  const [panelOpen, setPanelOpen] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  const visibleIds = useMemo(
+    () => new Set(markers.filter((m) => matchesFacets(m.facets, facetGroups, selected)).map((m) => m.id)),
+    [markers, facetGroups, selected],
+  )
+  const visibleKey = [...visibleIds].join(',')
+  const activeFacetCount = Object.values(selected).reduce((n, a) => n + a.length, 0)
 
   const markerKey = markers.map((m) => m.id).join(',')
 
@@ -153,7 +172,7 @@ export default function SpotsOverviewMap({ markers }: SpotsOverviewMapProps) {
           marker.on('click', () => router.push(`/spots/${slug}`))
         }
         group.addLayer(marker)
-        tracked.push({ marker, kind, name: m.name, slug: m.slug })
+        tracked.push({ id: m.id, marker, kind, name: m.name, slug: m.slug })
       }
       return group
     }
@@ -194,11 +213,14 @@ export default function SpotsOverviewMap({ markers }: SpotsOverviewMapProps) {
     const groups = groupsRef.current
     if (!map || !groups) return
     const show = { spot: filter !== 'ramp', ramp: filter !== 'spot' }
-    for (const kind of ['spot', 'ramp'] as const) {
-      if (show[kind]) groups[kind].addTo(map)
-      else map.removeLayer(groups[kind])
+    // Per marker: its kind's button is on AND it passes the facet filter.
+    for (const t of trackedRef.current) {
+      const group = groups[t.kind]
+      const want = show[t.kind] && visibleIds.has(t.id)
+      if (want && !group.hasLayer(t.marker)) group.addLayer(t.marker)
+      else if (!want && group.hasLayer(t.marker)) group.removeLayer(t.marker)
     }
-    const shown = markers.filter((m) => show[m.kind])
+    const shown = markers.filter((m) => show[m.kind] && visibleIds.has(m.id))
     if (shown.length > 0) {
       map.fitBounds(L.latLngBounds(shown.map((m) => [m.lat, m.lng])), {
         padding: [40, 40],
@@ -207,7 +229,7 @@ export default function SpotsOverviewMap({ markers }: SpotsOverviewMapProps) {
     }
     syncLabels(map)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, markerKey])
+  }, [filter, markerKey, visibleKey])
 
   const counts = {
     spot: markers.filter((m) => m.kind === 'spot').length,
@@ -216,40 +238,96 @@ export default function SpotsOverviewMap({ markers }: SpotsOverviewMapProps) {
 
   return (
     <div>
+      {/* The buttons only when there's something to switch between: both
+          marker kinds, or an extra tab. */}
       <div
+        hidden={!(extraTab || (counts.spot > 0 && counts.ramp > 0))}
         className="mb-2 flex flex-wrap gap-2"
         role="group"
         aria-label="Map filter"
       >
-        <FilterButton active={filter === 'all'} onClick={() => setFilter('all')}>
+        <FilterButton
+          active={!extraOpen && filter === 'all'}
+          onClick={() => {
+            setExtraOpen(false)
+            setFilter('all')
+          }}
+        >
           All ({counts.spot + counts.ramp})
         </FilterButton>
         <FilterButton
-          active={filter === 'spot'}
-          onClick={() => setFilter('spot')}
+          active={!extraOpen && filter === 'spot'}
+          onClick={() => {
+            setExtraOpen(false)
+            setFilter('spot')
+          }}
         >
           Inshore Boat Spots ({counts.spot})
         </FilterButton>
         <FilterButton
-          active={filter === 'ramp'}
-          onClick={() => setFilter('ramp')}
+          active={!extraOpen && filter === 'ramp'}
+          onClick={() => {
+            setExtraOpen(false)
+            setFilter('ramp')
+          }}
         >
           Boat Ramps ({counts.ramp})
         </FilterButton>
+        {extraTab && extraTab.count > 0 && (
+          <FilterButton active={extraOpen} onClick={() => setExtraOpen(true)}>
+            {extraTab.label} ({extraTab.count})
+          </FilterButton>
+        )}
       </div>
-      <div className="relative">
+      {extraOpen && extraTab && <div className="min-h-[200px]">{extraTab.content}</div>}
+      {/* Hidden, not unmounted, while the extra tab shows: Leaflet keeps its
+          state and the ResizeObserver re-measures when it comes back. */}
+      <div className="relative isolate" hidden={extraOpen}>
         <div
           ref={containerRef}
           style={{ height: OVERVIEW_HEIGHT, width: '100%' }}
           aria-label="Map of inshore boat spots and boat ramps"
         />
+        {facetGroups.length > 0 && (
+          <div className="absolute right-2 top-2 z-[1000] flex max-h-[calc(100%_-_3rem)] w-56 max-w-[calc(100%_-_4rem)] flex-col items-end">
+            <button
+              type="button"
+              onClick={() => setPanelOpen((o) => !o)}
+              aria-expanded={panelOpen}
+              aria-controls="map-facet-panel"
+              className="rounded-[5px] bg-box/95 px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-wider text-header shadow ring-1 ring-body hover:text-green-dark"
+            >
+              {panelOpen ? 'Hide filter' : 'Filter spots'}
+              {activeFacetCount > 0 && (
+                <span className="ml-1.5 rounded-full bg-green-light/50 px-1.5 text-[0.65rem] text-ink">
+                  {activeFacetCount}
+                </span>
+              )}
+            </button>
+            <div
+              id="map-facet-panel"
+              hidden={!panelOpen}
+              className="mt-1.5 min-h-0 w-full overflow-y-auto rounded-[5px] bg-box/95 p-3 shadow ring-1 ring-body backdrop-blur"
+            >
+              <FacetPanel
+                title={`${visibleIds.size} of ${markers.length} spots`}
+                groups={facetGroups}
+                selected={selected}
+                onChange={setSelected}
+              />
+            </div>
+          </div>
+        )}
         {!namesVisible && (
           <div className="pointer-events-none absolute bottom-2 right-2 z-[1000] rounded-[5px] bg-box/90 px-2.5 py-1 font-mono text-xs font-semibold text-header shadow ring-1 ring-body backdrop-blur">
             Hover a marker for its name
           </div>
         )}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-header">
+      <div
+        hidden={extraOpen}
+        className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-header"
+      >
         <LegendKey color={NAVY} teardrop label="Inshore boat spot" />
         <LegendKey color={AMBER} label="Boat ramp" />
         <span className="text-header/70">

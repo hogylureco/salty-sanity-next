@@ -28,14 +28,20 @@ export function SpotToc({ entries }: { entries: TocEntry[] }) {
     // in the old IntersectionObserver was what flickered the rail (and its subs)
     // near section boundaries. `els` is already in document order (entry, then its
     // subs, then the next entry), matching the scroll order.
-    const ACTIVE_LINE = 120 // ~ sticky header height (scroll-mt-28 = 112px) + gap
+    // The live sticky stack is just the site header (it grows when the
+    // breadcrumb row slides in) + a small gap. Read per frame from the CSS var.
+    const GAP_PX = 16
+    const activeLine = () =>
+      (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-header-h')) || 64) +
+      GAP_PX
 
     let frame = 0
     const update = () => {
       frame = 0
       let current = els[0].id
+      const line = activeLine()
       for (const el of els) {
-        if (el.getBoundingClientRect().top <= ACTIVE_LINE) current = el.id
+        if (el.getBoundingClientRect().top <= line) current = el.id
         else break
       }
       setActive((prev) => (prev === current ? prev : current))
@@ -59,7 +65,8 @@ export function SpotToc({ entries }: { entries: TocEntry[] }) {
   return (
     <nav
       aria-label="On this page"
-      className="hidden lg:block lg:sticky lg:top-28 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
+      style={{ top: 'calc(var(--site-header-h, 4rem) + 1rem)' }}
+      className="hidden lg:block lg:sticky lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto"
     >
       <p className="mb-3 font-mono text-[0.7rem] font-semibold uppercase tracking-wider text-header/70">
         On this page

@@ -6,17 +6,22 @@ import { notFound } from 'next/navigation'
 
 import { JsonLd } from '@/components/JsonLd'
 import { SpotMapLoader } from '@/components/map/SpotMapLoader'
+import { LightboxScope } from '@/components/ui/LightboxScope'
+import { lightboxTrigger } from '@/components/ui/lightbox'
+import { StickyBreadcrumbs } from '@/components/site/StickyBreadcrumbs'
 import type { MapPoint } from '@/components/map/mapConstants'
 import { PortableBody, sectionNumber } from '@/components/portable-text/PortableBody'
-import { SpotCard } from '@/components/SpotCard'
 import { GearRail, type GearItem } from '@/components/spot/rail/GearRail'
 import { SectionBox } from '@/components/spot/SectionBox'
 import { SpotTabs, type TabPanel } from '@/components/spot/SpotTabs'
+import { ChartMiniCard } from '@/components/spot/ChartMiniCard'
+import { HowToFishBox, LeadSummary, MicroSeasonBox, TagStrip } from '@/components/spot/TagLayouts'
 import { SpotToc } from '@/components/spot/SpotToc'
+import { ThumbTagList } from '@/components/spot/ThumbTagList'
 import { ExtendedForecast } from '@/components/spot/tabs/ExtendedForecast'
 import { SstChart } from '@/components/spot/tabs/SstChart'
 import { WindyEmbed } from '@/components/spot/tabs/WindyEmbed'
-import { ChipGroups, FactorList, Facts, PageHeader, Panel, linkClass, toVideoCards } from '@/components/v2/parts'
+import { FactorList, Facts, PageHeader, Panel, linkClass, toVideoCards } from '@/components/v2/parts'
 import { sectionsToc } from '@/components/v2/Sections'
 import { VideoCard } from '@/components/video/VideoCard'
 import { placeSchema } from '@/lib/jsonld'
@@ -26,7 +31,7 @@ import { nearestSpots } from '@/lib/sanity/v2/nearby'
 import { docMetadata, slugParams } from '@/lib/sanity/v2/page'
 import { spotBySlugQuery, spotCoordsQuery, spotMetaQuery, spotSlugsQuery } from '@/lib/sanity/v2/queries/spot'
 import { detailTags, listTags } from '@/lib/sanity/v2/tags'
-import { clean, cleanNumber, compact, excerpt } from '@/lib/sanity/v2/util'
+import { clean, cleanNumber, compact, excerpt, leadParagraphs } from '@/lib/sanity/v2/util'
 import { headingsOf, type TocEntry } from '@/lib/spot-sections'
 
 const TYPE = 'spot'
@@ -153,7 +158,7 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
       show: hasPT(spot.structureApproach) || hasText(spot.structureNotes),
       body: (
         <>
-          {pt(spot.structureApproach)}
+          <PortableBody value={spot.structureApproach} docCode={code} gridFigures />
           <Prose text={spot.structureNotes} />
         </>
       ),
@@ -168,31 +173,50 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
         <>
           <Prose text={spot.approachNotes} />
           {approachCards.length > 0 && (
-            <ul className="mt-4 space-y-6">
+            // Two or more approaches: a 3-column card grid (image first, so the
+            // cards line up). A single approach keeps the full-width stack.
+            <ul
+              className={
+                approachCards.length > 1 ? 'mt-4 grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3' : 'mt-4 space-y-6'
+              }
+            >
               {approachCards.map((a) => {
                 const href = clean(a.href)
                 const img = clean(a.featuredDiagramUrl)
+                const inGrid = approachCards.length > 1
+                const name = href ? (
+                  <Link href={href} className={linkClass}>
+                    {a.name ?? a.code}
+                  </Link>
+                ) : (
+                  (a.name ?? a.code)
+                )
+                const alt = a.featuredDiagramCaption ?? `${a.name ?? 'Approach'} diagram`
+                // In the grid, each diagram opens in the lightbox (the approaches
+                // form one gallery); a single full-width approach stays a plain image.
+                const image =
+                  img &&
+                  (inGrid ? (
+                    <button
+                      type="button"
+                      {...lightboxTrigger('approaches', { src: img, alt, caption: a.name ?? a.code })}
+                      className="group block w-full cursor-zoom-in rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-light"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- external diagram URL */}
+                      <img src={img} alt={alt} loading="lazy" className="h-auto w-full rounded transition-opacity group-hover:opacity-90" />
+                    </button>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element -- external diagram URL
+                    <img src={img} alt={alt} loading="lazy" className="h-auto w-full rounded" />
+                  ))
                 return (
-                  <li key={a._id} className="space-y-2">
+                  <li key={a._id} className="min-w-0 space-y-2">
+                    {inGrid && image}
                     <p className="font-mono text-xs text-header/60">{a.code}</p>
-                    <h3 className="font-sans text-lg font-semibold text-header">
-                      {href ? (
-                        <Link href={href} className={linkClass}>
-                          {a.name ?? a.code}
-                        </Link>
-                      ) : (
-                        (a.name ?? a.code)
-                      )}
+                    <h3 className={`font-sans font-semibold text-header ${inGrid ? 'text-base leading-snug' : 'text-lg'}`}>
+                      {name}
                     </h3>
-                    {img && (
-                      // eslint-disable-next-line @next/next/no-img-element -- external diagram URL
-                      <img
-                        src={img}
-                        alt={a.featuredDiagramCaption ?? `${a.name ?? 'Approach'} diagram`}
-                        loading="lazy"
-                        className="h-auto w-full rounded"
-                      />
-                    )}
+                    {!inGrid && image}
                     <PortableBody value={a.description} docCode={a.code} />
                   </li>
                 )
@@ -305,10 +329,6 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
   const factsRail = (
     <Facts
       rows={[
-        ['Code', <code key="c" className="font-mono">{code}</code>],
-        ['Depth', spot.depthRange],
-        ['Tide station', spot.tideStationId],
-        ['Current station', spot.currentStationId],
         [
           'Parking',
           clean(spot.parkingMapLink) && (
@@ -329,28 +349,150 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
     />
   )
 
+  // --- Lead: the first 90 words of Capt. Mike's Field Notes (falling back to
+  //     the Overview text) beside the map, with a jump to the full sections.
+  const lead = leadParagraphs(hasPT(spot.captMikeNotes) ? spot.captMikeNotes : spot.intro, 90)
+  const firstSectionId = tocEntries[0]?.id ?? null
+
+  const leadBlock = lead.length > 0 && (
+    <LeadSummary
+      paragraphs={lead}
+      srTitle={hasPT(spot.captMikeNotes) ? "Capt. Mike's Field Notes" : 'Overview'}
+      keepReadingHref={firstSectionId ? `#${firstSectionId}` : null}
+    />
+  )
+
+  // --- Spot info: what used to be the right rail, as one wide multi-column box.
+  //     Every column is optional; the top row's column count follows what's there.
+  const gear = (spot.lures ?? []).filter((g) => g != null) as GearItem[]
+  const label = 'mb-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-header'
+  const infoColumns: Array<{ key: string; node: ReactNode }> = []
+  // Facts only renders rows with a value; skip the column when there are none,
+  // so the details box never shows up empty.
+  if (clean(spot.parkingMapLink) || clean(spot.gpxFile)) {
+    infoColumns.push({
+      key: 'facts',
+      node: factsRail,
+    })
+  }
+  if (gear.length > 0) {
+    infoColumns.push({
+      key: 'gear',
+      node: <GearRail items={gear} variant="rail" max={3} />,
+    })
+  }
+  if (ramps.length > 0) {
+    infoColumns.push({
+      key: 'ramps',
+      node: (
+        <>
+          <h3 className={label}>Boat ramps</h3>
+          <hr className="my-3 border-body" />
+          <ul className="space-y-1.5 text-sm">
+            {ramps.map((r) => {
+              const href = clean(r.ramp!.href)
+              return (
+                <li key={r._key}>
+                  {href ? (
+                    <Link href={href} className={linkClass}>
+                      {r.ramp!.name ?? r.ramp!.code}
+                    </Link>
+                  ) : (
+                    (r.ramp!.name ?? r.ramp!.code)
+                  )}
+                  {r.distance != null && (
+                    <span className="text-header">
+                      {' '}
+                      · {r.distance} {r.unit ?? ''}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      ),
+    })
+  }
+  const INFO_GRID = ['', 'grid-cols-1', 'sm:grid-cols-2', 'sm:grid-cols-2 lg:grid-cols-3']
+  // --- Details box: facts / gear / boat ramps.
+  const infoBox = infoColumns.length > 0 && (
+    <section id="sec-spot-info" aria-label="Spot details" className="box scroll-mt-28">
+      <div className={`grid gap-x-8 gap-y-6 ${INFO_GRID[infoColumns.length]}`}>
+        {infoColumns.map((c) => (
+          <div key={c.key} className="min-w-0">
+            {c.node}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+
+  // --- How to Fish box (below Related Videos); shared with the video page.
+  const tagBox = (
+    <HowToFishBox
+      id="sec-how-to-fish"
+      title="How to Fish This Spot"
+      luresTitle="Lures to Fish at This Spot"
+      structureThumbs={spot.structureThumbs}
+      approachThumbs={spot.approachThumbs}
+      techniqueThumbs={spot.techniqueThumbs}
+      parentLureThumbs={spot.parentLureThumbs}
+      lureCategories={spot.lureGearCategories}
+      modes={spot.modes}
+    />
+  )
+
+  // --- Related Videos (left half) and Micro-seasons (right half), side by side
+  //     on desktop; either takes the full width when the other is empty.
+  //     Videos are row cards (thumbnail 50% of the column, details to its right)
+  //     in a list that scrolls past ~5 cards.
+  const videoBox = videos.length > 0 && (
+    <section className="box min-w-0" aria-labelledby="sec-related-videos-title">
+      <h2 id="sec-related-videos-title" className="font-mono text-sm font-semibold uppercase tracking-wider text-header">
+        Related Videos <span className="font-normal text-header/60">({videos.length})</span>
+      </h2>
+      <hr className="my-3 border-body" />
+      <ul className="flex max-h-[560px] flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
+        {videos.map(({ key, ...v }) => (
+          <li key={key}>
+            <VideoCard {...v} layout="row" />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+
+  const microSeasonBox = compact(spot.microSeasonCards).length > 0 && <MicroSeasonBox items={spot.microSeasonCards} />
+
   const overviewPanel = (
     <div className="space-y-6">
-      <div className="box overflow-hidden p-0">{map}</div>
+      {leadBlock ? (
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-stretch">
+          {leadBlock}
+          <div className="box overflow-hidden p-0">{map}</div>
+        </div>
+      ) : (
+        <div className="box overflow-hidden p-0">{map}</div>
+      )}
 
-      {videos.length > 0 && (
-        <div className="box">
-          <h2 className="font-mono text-sm font-semibold uppercase tracking-wider text-header">Related Videos</h2>
-          <hr className="my-3 border-body" />
-          <ul className="-mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-2">
-            {videos.map(({ key, ...v }) => (
-              <li key={key} className="w-64 shrink-0 snap-start sm:w-72">
-                <VideoCard {...v} />
-              </li>
-            ))}
-          </ul>
+      {infoBox}
+
+      {(videoBox || microSeasonBox) && (
+        <div className={videoBox && microSeasonBox ? 'grid gap-6 lg:grid-cols-2 lg:items-start' : undefined}>
+          {videoBox}
+          {microSeasonBox}
         </div>
       )}
 
-      <div className="lg:grid lg:grid-cols-[180px_minmax(0,1fr)_260px] lg:items-start lg:gap-6">
+      {tagBox}
+
+      <div className="lg:grid lg:grid-cols-[180px_minmax(0,1fr)] lg:items-start lg:gap-6">
         <SpotToc entries={tocEntries} />
 
-        <div className="min-w-0 space-y-6">
+        <LightboxScope>
+        {/* `measure-full`: narrative fills the column (see globals.css). */}
+        <div className="measure-full min-w-0 space-y-6">
           {sections.map((s) => (
             <SectionBox key={s.id} id={s.id} title={s.title} icon={s.icon} isEmpty={false}>
               {s.body}
@@ -363,82 +505,33 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
             </section>
           ))}
           {subSpots.length > 0 && (
+            // Sub-spots: a one-row card slider. They have no images (or pages)
+            // of their own, so each card's thumbnail is the NOAA chart centered
+            // on the sub-spot's coordinates.
             <Panel id="sec-sub-spots" title={`Sub-spots (${subSpots.length})`}>
-              <ul className="divide-y divide-body text-sm">
-                {subSpots.map((s) => (
-                  <li key={s._id} className="py-2">
-                    <span className="font-semibold">{s.name ?? s.code}</span>{' '}
-                    <code className="font-mono text-xs text-header/60">{s.code}</code>
-                    {s.depthRange && <span className="text-header"> · {s.depthRange}</span>}
-                    {clean(s.mapLink) && (
-                      <>
-                        {' · '}
-                        <a href={clean(s.mapLink)!} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                          Map
-                        </a>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </div>
-
-        <aside className="mt-6 space-y-6 lg:mt-0">
-          <div className="box">{factsRail}</div>
-          <div className="box">
-            <GearRail items={spot.lures as Array<GearItem | null> | null} variant="rail" max={3} />
-          </div>
-          <div className="box">
-            <ChipGroups
-              groups={[
-                { label: 'Target species', items: spot.targetSpecies },
-                { label: 'Baitfish', items: spot.baitfish },
-                { label: 'Structure', items: spot.structures },
-                { label: 'Approaches', items: spot.approaches },
-                { label: 'Technique / retrieve', items: spot.techniques },
-                { label: 'Lure category', items: spot.lureGearCategories },
-                { label: 'Parent lure', items: spot.parentLures },
-                { label: 'Method', items: spot.methods },
-                { label: 'Mode', items: spot.modes },
-                { label: 'Season', items: spot.seasons },
-                { label: 'Micro-season', items: spot.microSeasons },
-                { label: 'Zone', items: spot.zones },
-                { label: 'Platform', items: spot.platforms },
-                { label: 'Region', items: spot.regions },
-                { label: 'Macro region', items: spot.macroRegions },
-              ]}
-            />
-          </div>
-          {ramps.length > 0 && (
-            <div className="box">
-              <p className="mb-1.5 font-mono text-xs font-semibold uppercase tracking-wide text-header">Boat ramps</p>
-              <ul className="space-y-1 text-sm">
-                {ramps.map((r) => {
-                  const href = clean(r.ramp!.href)
+              <ul className="-mx-1 flex snap-x gap-4 overflow-x-auto overscroll-x-contain px-1 pb-2">
+                {subSpots.map((s) => {
+                  const structures = compact(s.structures)
+                    .map((r) => r.name ?? r.code)
+                    .join(' · ')
                   return (
-                    <li key={r._key}>
-                      {href ? (
-                        <Link href={href} className={linkClass}>
-                          {r.ramp!.name ?? r.ramp!.code}
-                        </Link>
-                      ) : (
-                        (r.ramp!.name ?? r.ramp!.code)
-                      )}
-                      {r.distance != null && (
-                        <span className="text-header">
-                          {' '}
-                          · {r.distance} {r.unit ?? ''}
-                        </span>
-                      )}
+                    <li key={s._id} className="w-64 shrink-0 snap-start">
+                      <ChartMiniCard
+                        name={s.name ?? s.code}
+                        code={s.code}
+                        lat={cleanNumber(s.latitude)}
+                        lng={cleanNumber(s.longitude)}
+                        detail={[s.depthRange, structures].filter(Boolean).join(' · ') || null}
+                        mapLink={clean(s.mapLink)}
+                      />
                     </li>
                   )
                 })}
               </ul>
-            </div>
+            </Panel>
           )}
-        </aside>
+        </div>
+        </LightboxScope>
       </div>
     </div>
   )
@@ -471,20 +564,63 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
     </Panel>
   )
 
+  // Nearby Spots tab: chart-thumbnail cards (same style as the sub-spots), each
+  // linking to the spot, with its distance. No intro text.
   const nearbyPanel = (
     <Panel title="Nearby Spots">
-      <Prose text={spot.nearbySpotsText} />
       {nearest.length === 0 ? (
         <p className="text-sm text-[#535c71]">No items found.</p>
       ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {nearest.map((s) => (
-            <SpotCard
-              key={s._id}
-              spot={{ _id: s._id, name: s.name, id: s.id, slug: s.slug, summary: `${s.distanceNmi.toFixed(1)} nm away` }}
-            />
+            <li key={s._id} className="min-w-0">
+              <ChartMiniCard
+                name={s.name ?? s.id ?? 'Spot'}
+                code={s.id}
+                lat={s.latitude}
+                lng={s.longitude}
+                detail={`${s.distanceNmi.toFixed(1)} nm away`}
+                href={`/spots/${s.slug}`}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
+      )}
+    </Panel>
+  )
+
+  // Gear tab: parent lures and lure categories as 4-across image cards, plus any
+  // catalog lures linked to the spot. Empty blocks are left out.
+  const gearBlocks: Array<{ key: string; node: ReactNode }> = []
+  if (compact(spot.parentLureThumbs).length > 0) {
+    gearBlocks.push({
+      key: 'parent-lures',
+      node: <ThumbTagList title="Lures to Fish at This Spot" items={spot.parentLureThumbs} layout="cards" fit="contain" />,
+    })
+  }
+  if (compact(spot.lureCategoryThumbs).length > 0) {
+    gearBlocks.push({
+      key: 'lure-categories',
+      node: <ThumbTagList title="Lure category" items={spot.lureCategoryThumbs} layout="cards" fit="contain" />,
+    })
+  }
+  if (gear.length > 0) {
+    gearBlocks.push({
+      key: 'catalog',
+      node: <GearRail items={gear} variant="grid" />,
+    })
+  }
+  const gearPanel = (
+    <Panel title="Gear">
+      {gearBlocks.length === 0 ? (
+        <p className="text-sm text-[#535c71]">No items found.</p>
+      ) : (
+        gearBlocks.map((b, i) => (
+          <div key={b.key}>
+            {i > 0 && <hr className="my-6 border-body" />}
+            {b.node}
+          </div>
+        ))
       )}
     </Panel>
   )
@@ -509,28 +645,47 @@ export default async function SpotPage({ params }: { params: Promise<{ slug: str
     {
       id: 'gear',
       label: 'Gear',
-      content: (
-        <div className="box">
-          <GearRail items={spot.lures as Array<GearItem | null> | null} variant="grid" />
-        </div>
-      ),
+      content: gearPanel,
     },
     { id: 'nearby', label: 'Nearby Spots', content: nearbyPanel },
   ]
 
+  // --- Tag strip under the title (shared with the video page).
+  const headerBox = (
+    <TagStrip
+      tags={{
+        regions: spot.regions,
+        macroRegions: spot.macroRegions,
+        zones: spot.zones,
+        targetSpecies: spot.targetSpecies,
+        baitfish: spot.baitfish,
+        methods: spot.methods,
+        seasons: spot.seasons,
+      }}
+      code={code}
+      codeLabel="Spot code"
+    />
+  )
+
+  const crumbs = [
+    { name: 'Home', href: '/' },
+    { name: 'Spots', href: '/spots' },
+    ...(region ? [{ name: region.name ?? region.code, href: regionHref ?? undefined }] : []),
+    { name: title },
+  ]
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6">
-      <PageHeader
-        crumbs={[
-          { name: 'Home', href: '/' },
-          { name: 'Spots', href: '/spots' },
-          ...(region ? [{ name: region.name ?? region.code, href: regionHref ?? undefined }] : []),
-          { name: title },
-        ]}
-        title={title}
-        code={code}
-        eyebrow={[typeLabel, formatCoords(lat, lng), region?.name].filter(Boolean).join(' · ')}
-      />
+      {/* Breadcrumbs slide down into the sticky site header once this scrolls away. */}
+      <StickyBreadcrumbs crumbs={crumbs} watchId="spot-page-header" />
+      <div id="spot-page-header">
+        <PageHeader
+          crumbs={crumbs}
+          title={title}
+          eyebrow={[typeLabel, formatCoords(lat, lng), region?.name].filter(Boolean).join(' · ')}
+        />
+      </div>
+      <div className="mt-4 empty:hidden">{headerBox}</div>
       <div className="mt-6">
         <SpotTabs panels={tabPanels} />
       </div>

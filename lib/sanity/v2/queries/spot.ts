@@ -1,6 +1,6 @@
 import { defineQuery } from 'next-sanity'
 
-import { HREF, IDENTITY, REF, ROUTABLE, SECTIONS, SPOT_CARD, TAGS, VIDEO_CARD } from './fragments'
+import { HREF, IDENTITY, REF, ROUTABLE, SECTIONS, SPOT_CARD, TAG_CARDS, TAGS, VIDEO_CARD } from './fragments'
 
 /** Slugs for generateStaticParams. Every spot page type has a page, boat ramps included. */
 export const spotSlugsQuery = defineQuery(/* groq */ `
@@ -60,6 +60,7 @@ export const spotBySlugQuery = defineQuery(/* groq */ `
     QAcaptMike,
     ${SECTIONS},
     ${TAGS},
+    ${TAG_CARDS},
     "approachCards": approach[]->{
       _id,
       "code": coalesce(code, _id),

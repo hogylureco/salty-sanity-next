@@ -1,6 +1,6 @@
 import { defineQuery } from 'next-sanity'
 
-import { IDENTITY, ROUTABLE, TAGS } from './fragments'
+import { IDENTITY, ROUTABLE, SPOT_PIN, TAG_CARDS, TAGS } from './fragments'
 
 export const videoSlugsQuery = defineQuery(/* groq */ `
   *[_type == "video" && ${ROUTABLE}].slug.current
@@ -24,7 +24,11 @@ export const videoBySlugQuery = defineQuery(/* groq */ `
     lureCatalogPrimary,
     description,
     "descriptionText": pt::text(description),
-    ${TAGS}
+    ${TAGS},
+    ${TAG_CARDS},
+    // Spots that list this video (spot.relatedVideos) — the reverse of the
+    // video's own related-spot refs; merged with them on the page.
+    "linkedSpots": *[_type == "spot" && references(^._id) && ${ROUTABLE}] | order(name asc)${SPOT_PIN}
   }
 `)
 

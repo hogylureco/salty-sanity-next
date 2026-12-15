@@ -24,6 +24,10 @@ import {
  *
  * Active tab syncs to the URL hash (#videos, #weather) via replaceState (no extra
  * history entries); the hash is honored on load and on hashchange.
+ *
+ * The bar is NOT sticky: it scrolls away with the page (only the site header,
+ * with its sliding breadcrumb row, stays pinned). `data-spot-tabs` marks pages
+ * that use it so globals.css can size anchor offsets to the sticky header.
  */
 export interface TabPanel {
   id: string
@@ -94,7 +98,8 @@ export function SpotTabs({ panels }: { panels: TabPanel[] }) {
       <div
         role="tablist"
         aria-label="Spot sections"
-        className="sticky top-16 z-20 -mx-4 flex gap-2 overflow-x-auto border-y border-body bg-body/90 px-4 py-2 backdrop-blur"
+        data-spot-tabs
+        className="-mx-4 flex gap-2 overflow-x-auto border-y border-body bg-body/90 px-4 py-2 backdrop-blur"
       >
         {panels.map((p, i) => {
           const isActive = active === p.id

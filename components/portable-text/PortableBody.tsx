@@ -9,6 +9,7 @@ import {
 import { blockPlainText, slugifyHeading } from '@/lib/spot-sections'
 
 import { RichTable, type RichTableBlockValue } from './RichTable'
+import { lightboxTrigger } from '@/components/ui/lightbox'
 
 /**
  * The single Portable Text renderer for v2 content.
@@ -143,6 +144,41 @@ function groupCodeLines(blocks: Block[]): Block[] {
   return out
 }
 
+/**
+ * Fold runs of stacked captioned figures into one synthetic `figureGroup` block,
+ * rendered as a 3-column grid (opt-in via `gridFigures`). A run is two or more
+ * consecutive non-hero `figure`/`image` blocks with a URL, of which at least two
+ * carry a caption; anything else (a single figure, uncaptioned photos, a hero)
+ * renders as before. Only touches top-level blocks.
+ */
+function groupFigures(blocks: Block[]): Block[] {
+  const isGridFigure = (b: Block) => {
+    const f = b as unknown as FigureValue & { _type: string }
+    return (f._type === 'figure' || f._type === 'image') && !!f.url && f.role !== 'hero'
+  }
+  const out: Block[] = []
+  let run: Block[] = []
+  const flush = () => {
+    const captioned = run.filter((b) => !!(b as unknown as FigureValue).caption?.trim()).length
+    if (run.length >= 2 && captioned >= 2) {
+      out.push({ _type: 'figureGroup', _key: `fg-${run[0]._key}`, figures: run } as unknown as Block)
+    } else {
+      out.push(...run)
+    }
+    run = []
+  }
+  for (const b of blocks) {
+    if (isGridFigure(b)) {
+      run.push(b)
+      continue
+    }
+    flush()
+    out.push(b)
+  }
+  flush()
+  return out
+}
+
 function isInternalHref(href: string) {
   return href.startsWith('/') || href.startsWith('#')
 }
@@ -169,18 +205,37 @@ interface FigureValue {
   role?: string
 }
 
-function Figure({ value }: { value: FigureValue }) {
+/**
+ * `lightboxGroup` (figure grids): the image becomes a click-to-enlarge button;
+ * the page's <LightboxScope> opens it, with the rest of the grid as a gallery.
+ */
+function Figure({ value, inGrid = false, lightboxGroup }: { value: FigureValue; inGrid?: boolean; lightboxGroup?: string }) {
   if (!value?.url) return null
   const hero = value.role === 'hero'
+  const img = (
+    // eslint-disable-next-line @next/next/no-img-element -- external ImageKit URLs, no asset pipeline
+    <img
+      src={value.url}
+      alt={value.alt ?? ''}
+      loading={hero ? 'eager' : 'lazy'}
+      className={`h-auto w-full rounded ${lightboxGroup ? 'transition-opacity group-hover:opacity-90' : ''}`}
+    />
+  )
   return (
-    <figure data-role={value.role} className={hero ? 'my-8' : 'my-6 max-w-[68ch]'}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- external ImageKit URLs, no asset pipeline */}
-      <img
-        src={value.url}
-        alt={value.alt ?? ''}
-        loading={hero ? 'eager' : 'lazy'}
-        className="h-auto w-full rounded"
-      />
+    // `pt-figure` / `pt-figure-grid` are hooks for page-level sizing rules
+    // (e.g. `.images-75` in globals.css); they carry no styles themselves.
+    <figure data-role={value.role} className={inGrid ? 'min-w-0' : hero ? 'pt-figure my-8' : 'pt-figure my-6 max-w-[68ch]'}>
+      {lightboxGroup ? (
+        <button
+          type="button"
+          {...lightboxTrigger(lightboxGroup, { src: value.url, alt: value.alt, caption: value.caption })}
+          className="group block w-full cursor-zoom-in rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-light"
+        >
+          {img}
+        </button>
+      ) : (
+        img
+      )}
       {value.caption && (
         <figcaption className="mt-2 text-sm text-header">{value.caption}</figcaption>
       )}
@@ -283,6 +338,13 @@ function buildComponents(
         <RichTable value={value as RichTableBlockValue} renderCell={(content) => nested(content)} />
       ),
       figure: ({ value }) => <Figure value={value as FigureValue} />,
+      figureGroup: ({ value }) => (
+        <div className="pt-figure-grid my-6 grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+          {((value as { figures?: FigureValue[] }).figures ?? []).map((f, i) => (
+            <Figure key={f._key ?? i} value={f} inGrid lightboxGroup={(value as { _key?: string })._key ?? 'figures'} />
+          ))}
+        </div>
+      ),
       image: ({ value }) => {
         // v2 images are URL-based; an asset-only image has nothing to render.
         const v = value as FigureValue & { asset?: unknown }
@@ -370,19 +432,22 @@ export function PortableBody({
   value,
   docCode,
   section,
+  gridFigures = false,
 }: {
   value: PortableBodyValue
   /** The doc's `code`, named in unknown-block warnings. */
   docCode: string
   /** Set when rendering `sections[].body`: switches h3/h4 to positional ids. */
   section?: SectionContext
+  /** Lay out runs of stacked captioned figures as a 3-column grid. */
+  gridFigures?: boolean
 }) {
   if (!Array.isArray(value) || value.length === 0) return null
   const blocks = (value as Block[]).filter((b): b is Block => !!b && typeof b === 'object')
   const ids = headingIds(blocks, section)
   return (
     <PortableText
-      value={groupCodeLines(blocks)}
+      value={gridFigures ? groupFigures(groupCodeLines(blocks)) : groupCodeLines(blocks)}
       components={buildComponents(docCode, ids)}
       onMissingComponent={false}
     />

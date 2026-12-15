@@ -49,3 +49,29 @@ export function hasBody(value: ReadonlyArray<unknown> | null | undefined): boole
 export function metaDescription(text: string | null | undefined): string | undefined {
   return excerpt(text, 155) ?? undefined
 }
+
+/**
+ * The first `maxWords` words of a Portable Text value as plain paragraphs, for a
+ * lead/teaser. Only body paragraphs count (headings, list items, tables and
+ * embeds are skipped). The last paragraph gets an ellipsis when the text is cut.
+ */
+export function leadParagraphs(value: ReadonlyArray<unknown> | null | undefined, maxWords = 100): string[] {
+  const out: string[] = []
+  let left = maxWords
+  for (const raw of value ?? []) {
+    if (left <= 0) break
+    const b = raw as { _type?: string; style?: string; listItem?: string; children?: Array<{ text?: string }> }
+    if (b._type !== 'block' || (b.style && b.style !== 'normal') || b.listItem) continue
+    const words = (b.children ?? [])
+      .map((c) => c.text ?? '')
+      .join('')
+      .split(/\s+/)
+      .filter(Boolean)
+    if (words.length === 0) continue
+    const take = words.slice(0, left)
+    left -= take.length
+    const truncated = take.length < words.length || (left <= 0 && raw !== value?.[value.length - 1])
+    out.push(take.join(' ') + (truncated ? '…' : ''))
+  }
+  return out
+}

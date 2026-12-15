@@ -53,6 +53,46 @@ export const REF = /* groq */ `{
   "href": ${HREF}
 }`
 
+/**
+ * A reference plus a thumbnail, for tag lists that show an image beside the
+ * name. Structure, approach and technique docs carry a diagram
+ * (`featuredDiagramUrl`); lure categories and parent lures a product photo
+ * (`imageURL`). Null when the doc has neither.
+ */
+export const REF_THUMB = /* groq */ `{
+  _id,
+  _type,
+  "code": coalesce(code, _id),
+  name,
+  "slug": slug.current,
+  "href": ${HREF},
+  "image": coalesce(imageURL, featuredDiagramUrl)
+}`
+
+/**
+ * The image-card versions of a doc's tags, used by the shared tag layouts
+ * (components/spot/TagLayouts) on the spot and video pages: thumbnail lists for
+ * structure / approach / technique / parent lure / lure category, and
+ * micro-season cards with their subtitle and date window.
+ */
+export const TAG_CARDS = /* groq */ `
+  "structureThumbs": structure[]->${REF_THUMB},
+  "approachThumbs": approach[]->${REF_THUMB},
+  "techniqueThumbs": techniqueRetrieve[]->${REF_THUMB},
+  "parentLureThumbs": parentLure[]->${REF_THUMB},
+  "lureCategoryThumbs": lureGearCategory[]->${REF_THUMB},
+  "microSeasonCards": microSeason[]->{
+    _id,
+    "code": coalesce(code, _id),
+    name,
+    "href": ${HREF},
+    "image": imageURL,
+    subtitle,
+    "startDate": startDate{ month, day },
+    "endDate": endDate{ month, day }
+  }
+`
+
 /** Identity fields every detail query starts with. */
 export const IDENTITY = /* groq */ `
   _id,
@@ -235,5 +275,63 @@ export const HOSTED_APPROACHES = /* groq */ `
     featuredDiagramCaption,
     "excerpt": pt::text(description),
     "href": ${HREF}
+  }
+`
+
+/**
+ * The hub-page lists (region and species pages, see components/v2/HubPage):
+ * every routable spot, post, micro-season and video that references the
+ * current doc, each with the names its filter facets need. Spots carry
+ * coordinates for the chart and card thumbnails; posts their first body
+ * figure as a card image.
+ */
+export const HUB_LISTS = /* groq */ `
+  "spots": *[_type == "spot" && ${ROUTABLE} && references(^._id)] | order(name asc){
+    _id,
+    "code": coalesce(code, _id),
+    name,
+    "slug": slug.current,
+    "href": ${HREF},
+    pageType,
+    latitude,
+    longitude,
+    "species": targetSpecies[]->name,
+    "methods": method[]->name,
+    "seasons": season[]->name,
+    "zoneNames": zone[]->name,
+    "regionNames": region[]->name
+  },
+  "posts": *[_type in ["speciesPost", "gearPost", "blogPost", "ecPost", "systemArticle", "report"] && ${ROUTABLE} && references(^._id)] | order(name asc){
+    _id,
+    _type,
+    name,
+    pageType,
+    "href": ${HREF},
+    "series": postType->name,
+    "image": coalesce(imageURL, featuredDiagramUrl, description[_type in ["figure", "image"] && defined(url)][0].url),
+    "species": targetSpecies[]->name,
+    "regionNames": region[]->name
+  },
+  "microSeasons": *[_type == "microSeason" && ${ROUTABLE} && references(^._id)] | order(name asc){
+    _id,
+    "code": coalesce(code, _id),
+    name,
+    "href": ${HREF},
+    "image": imageURL,
+    subtitle,
+    "startDate": startDate{ month, day },
+    "endDate": endDate{ month, day },
+    "seasons": season[]->name,
+    "species": targetSpecies[]->name,
+    "baitfish": baitfish[]->name,
+    "zoneNames": zone[]->name,
+    "regionNames": region[]->name
+  },
+  "videos": *[_type == "video" && ${ROUTABLE} && references(^._id)] | order(videoFilmDate desc){
+    ${VIDEO_FIELDS},
+    "species": targetSpecies[]->name,
+    "methods": method[]->name,
+    "seasons": season[]->name,
+    "regionNames": region[]->name
   }
 `

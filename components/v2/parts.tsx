@@ -24,7 +24,12 @@ import type {
 
 export const linkClass =
   'text-red-dark underline underline-offset-2 hover:decoration-green-light hover:decoration-2'
-const chip = 'inline-block rounded-[5px] bg-body px-2 py-1 font-mono text-xs'
+const chipBase = 'inline-block rounded-[5px] px-2 py-1 font-mono text-xs'
+/** Chip fills: grey on a white box (default), or white on the grey page. */
+const CHIP_TONE = {
+  grey: `${chipBase} bg-body`,
+  white: `${chipBase} bg-box shadow-[0_1px_2px_rgb(0_0_0/0.06)]`,
+} as const
 
 /** Breadcrumb trail + h1 + code line. Also emits the BreadcrumbList JSON-LD. */
 export function PageHeader({
@@ -94,17 +99,35 @@ export function Panel({
   )
 }
 
-/** Reference chips: links when the target has a page, inert otherwise. */
-export function RefChips({ items }: { items: Refs<RefItem> }) {
+/**
+ * Reference chips: links when the target has a page, inert otherwise. `tone`
+ * picks the fill: grey (default) for chips inside a white box, white for chips
+ * sitting directly on the grey page background. `slider` keeps them on one row
+ * that scrolls sideways instead of wrapping.
+ */
+export function RefChips({
+  items,
+  tone = 'grey',
+  slider = false,
+}: {
+  items: Refs<RefItem>
+  tone?: keyof typeof CHIP_TONE
+  slider?: boolean
+}) {
+  const chip = CHIP_TONE[tone]
   const list = compact(items)
   if (list.length === 0) return null
   return (
-    <ul className="flex flex-wrap gap-2">
+    <ul
+      className={
+        slider ? '-mx-1 flex snap-x gap-2 overflow-x-auto overscroll-x-contain px-1 pb-2' : 'flex flex-wrap gap-2'
+      }
+    >
       {list.map((r) => {
         const href = clean(r.href)
         const label = r.name ?? r.code ?? r._id
         return (
-          <li key={r._id}>
+          <li key={r._id} className={slider ? 'shrink-0 snap-start whitespace-nowrap' : undefined}>
             {href ? (
               <Link href={href} className={`${chip} ring-1 ring-transparent hover:ring-green-light`}>
                 {label}
@@ -119,14 +142,24 @@ export function RefChips({ items }: { items: Refs<RefItem> }) {
   )
 }
 
-/** Labelled chip groups; groups with nothing resolved are left out. */
-export function ChipGroups({ groups }: { groups: Array<{ label: string; items: Refs<RefItem> }> }) {
+/**
+ * Labelled chip groups; groups with nothing resolved are left out. `columns`
+ * flows the groups into CSS columns (1 → 2 → 4) for a wide box instead of a
+ * single stacked rail; a group never splits across columns.
+ */
+export function ChipGroups({
+  groups,
+  columns = false,
+}: {
+  groups: Array<{ label: string; items: Refs<RefItem> }>
+  columns?: boolean
+}) {
   const shown = groups.filter((g) => compact(g.items).length > 0)
   if (shown.length === 0) return null
   return (
-    <dl className="space-y-4">
+    <dl className={columns ? 'columns-1 gap-8 sm:columns-2 lg:columns-4' : 'space-y-4'}>
       {shown.map((g) => (
-        <div key={g.label}>
+        <div key={g.label} className={columns ? 'mb-4 break-inside-avoid' : undefined}>
           <dt className="mb-1.5 font-mono text-xs font-semibold uppercase tracking-wide text-header">{g.label}</dt>
           <dd>
             <RefChips items={g.items} />

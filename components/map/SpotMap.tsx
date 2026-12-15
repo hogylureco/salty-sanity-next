@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -25,14 +25,15 @@ const MAP_MAX_ZOOM = 19
 const DEFAULT_ZOOM = 14
 
 /**
- * Below this zoom the nearby-spot labels are suppressed (only the current spot
- * stays labelled) — permanent tooltips overlap fast on a small map, so a zoom
- * gate is the declutter mechanism (no collision library). Overridable per call
- * via the `minLabelZoom` prop. Default sits just under the per-spot default
- * zoom (14) so neighbours label up as soon as the user is close enough to read
- * them apart.
+ * Width (px) the "fit nearby spots" zoom is computed against, whatever the real
+ * container width. The same spot's map appears at different widths (half-width
+ * beside the field notes on Overview, full-width on the Chart tab); fitting to
+ * each container would open them at different zooms. Fitting to
+ * min(container, this) keeps them identical on desktop, and on narrower screens
+ * still fits the real container. Roughly the half-width Overview map at 1152px.
  */
-const DEFAULT_MIN_LABEL_ZOOM = 12
+const FIT_REFERENCE_WIDTH = 540
+const FIT_PADDING = 32
 
 /**
  * Base + overlay tile registry. The Salty Cape Worker exposes the NOAA charts and
@@ -142,7 +143,7 @@ function currentLabelEl(title: string): HTMLElement {
 }
 
 /**
- * Permanent-label plate for a nearby spot: a light "sand" chip, seafoam-marked
+ * Hover-label plate for a nearby spot: a light "sand" chip, seafoam-marked
  * as nearby. A small caps "NEARBY" eyebrow (green-dark token) sits over the spot
  * name + great-circle distance, so the label is distinguished from the current
  * spot both by colour AND by text (colour alone fails colourblind users). The
@@ -230,10 +231,28 @@ export default function SpotMap({
   nearby = [],
   fitNearbyBounds = false,
   showLabels = true,
-  minLabelZoom = DEFAULT_MIN_LABEL_ZOOM,
   points = [],
 }: SpotMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  // Nearby-spots slide-out over the chart. Closed by default so the chart is
+  // unobstructed on load. markerBySlug lets a list row show its marker's label.
+  const [nearbyOpen, setNearbyOpen] = useState(false)
+  const nearbyPanelId = useId()
+  const markerBySlug = useRef(new Map<string, L.Marker>())
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  // Keep keyboard focus sensible: the toggle hides while the panel is open, so
+  // focus moves to the panel's close button, and back to the toggle on close.
+  const nearbyToggled = useRef(false)
+  useEffect(() => {
+    if (!nearbyToggled.current) return
+    if (nearbyOpen) closeRef.current?.focus()
+    else toggleRef.current?.focus()
+  }, [nearbyOpen])
+  const setNearby = (open: boolean) => {
+    nearbyToggled.current = true
+    setNearbyOpen(open)
+  }
   const router = useRouter()
   const latNum = toCoord(lat)
   const lngNum = toCoord(lng)
@@ -357,25 +376,26 @@ export default function SpotMap({
       })
     }
 
-    // Nearby-spot markers (seafoam). Each carries an always-visible seafoam label
-    // (name + distance, "NEARBY"-tagged) and navigates on click via the Next
-    // router (soft nav — no reload). interactive:false on the tooltip so the label
-    // never eats that click. Reads the ref so an array-identity change alone
-    // doesn't re-run this effect (nearbyKey does).
+    // Nearby-spot markers (seafoam). Only the current spot keeps an always-on
+    // label; a nearby spot's label (name + distance, "NEARBY"-tagged) shows on
+    // hover/focus only, so the chart stays uncluttered at every zoom. Clicking
+    // navigates via the Next router (soft nav). Reads the ref so an array-identity
+    // change alone doesn't re-run this effect (nearbyKey does).
     const markers = nearbyRef.current
-    // Track each nearby marker with its label content so the zoom gate below can
-    // bind/unbind the permanent tooltip without rebuilding the map.
-    const nearbyLabelled: Array<{ marker: L.Marker; content: () => HTMLElement }> = []
+    const bySlug = markerBySlug.current
+    bySlug.clear()
     for (const m of markers) {
       const marker = L.marker([m.lat, m.lng], { icon: nearbyIcon }).addTo(map)
+      bySlug.set(m.slug, marker)
       marker.on('click', () => router.push(`/spots/${m.slug}`))
       // Null-guard the title: a nearby spot whose title stega-cleans to nothing
       // (weak-ref with no name) simply gets no label — never a crash.
       const title = cleanTitle(m.name)
       if (showLabels && title) {
-        nearbyLabelled.push({
-          marker,
-          content: () => nearbyLabelEl(title, m.distanceNmi),
+        marker.bindTooltip(nearbyLabelEl(title, m.distanceNmi), {
+          direction: 'top',
+          offset: [0, -8],
+          className: 'spot-label spot-label--nearby',
         })
       }
     }
@@ -387,59 +407,60 @@ export default function SpotMap({
       if (title) marker.bindTooltip(title, { direction: 'top', offset: [0, -6] })
     }
 
-    // Clutter control: permanent labels overlap fast, so below `minLabelZoom` the
-    // nearby labels are suppressed (the current-spot label always stays). Bind /
-    // unbind the permanent tooltips on zoom crossing the threshold — no collision
-    // library, just a gate. Runs once now for the initial (or fitBounds) zoom.
-    const syncNearbyLabels = () => {
-      const show = map.getZoom() >= minLabelZoom
-      for (const { marker, content } of nearbyLabelled) {
-        const bound = marker.getTooltip() != null
-        if (show && !bound) {
-          marker.bindTooltip(content(), {
-            permanent: true,
-            interactive: false,
-            direction: 'top',
-            offset: [0, -8],
-            className: 'spot-label spot-label--nearby',
-          })
-        } else if (!show && bound) {
-          marker.unbindTooltip()
-        }
+    // Initial view. Widen to take in the neighbors only when the page vouched
+    // that they're all within the cap radius, so a far outlier can't zoom us out;
+    // otherwise the current spot stays centered at its own zoom.
+    //
+    // fitBounds depends on the container's size, so it must run against the real
+    // size. The Chart tab's map mounts inside a hidden panel (0×0), where
+    // fitBounds would pick a different zoom than the visible Overview map. So the
+    // initial view is applied once the container first has a size (now, if it
+    // already does, or on the tab reveal via the ResizeObserver below). That keeps
+    // every copy of the map on a page at the same starting zoom.
+    const container = containerRef.current
+    let viewApplied = false
+    const applyInitialView = () => {
+      if (viewApplied || container.clientWidth === 0 || container.clientHeight === 0) return
+      viewApplied = true
+      map.invalidateSize()
+      if (fitNearbyBounds && markers.length > 0) {
+        const bounds = L.latLngBounds([
+          [latNum, lngNum],
+          ...markers.map((m) => [m.lat, m.lng] as [number, number]),
+        ])
+        // Same math as Leaflet's getBoundsZoom, but against the reference box
+        // (see FIT_REFERENCE_WIDTH) rather than the live container size.
+        const boxW = Math.min(container.clientWidth, FIT_REFERENCE_WIDTH) - FIT_PADDING * 2
+        const boxH = container.clientHeight - FIT_PADDING * 2
+        const span = map
+          .project(bounds.getSouthEast(), 0)
+          .subtract(map.project(bounds.getNorthWest(), 0))
+        const scale = Math.min(boxW / Math.max(span.x, 1e-9), boxH / Math.max(span.y, 1e-9))
+        const fitZoom = Math.min(MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, Math.floor(Math.log2(scale))))
+        map.setView(bounds.getCenter(), fitZoom)
+      } else {
+        map.setView([latNum, lngNum], initialZoom)
       }
     }
-    map.on('zoomend', syncNearbyLabels)
-
-    // Widen the view to take in the neighbors — but only when the page vouched
-    // that they're all within the cap radius, so a far outlier can't zoom us out.
-    // Otherwise the current spot stays centered at its own zoom (setView above).
-    if (fitNearbyBounds && markers.length > 0) {
-      const bounds = L.latLngBounds([
-        [latNum, lngNum],
-        ...markers.map((m) => [m.lat, m.lng] as [number, number]),
-      ])
-      map.fitBounds(bounds, { padding: [32, 32], maxZoom: MAP_MAX_ZOOM })
-    }
-
-    // Apply the zoom gate for the initial (post-fitBounds) zoom. `zoomend` covers
-    // every later change; fitBounds may not emit one if the zoom didn't change,
-    // so prime it here.
-    syncNearbyLabels()
+    applyInitialView()
 
     // The map can mount inside a hidden tab panel (display:none → 0×0 container),
     // where Leaflet reads a zero size and lays down only a partial tile grid that
     // never recovers when the panel is shown ("a few tiles top-right, rest gray").
     // A ResizeObserver re-syncs Leaflet's cached size whenever the container gains
     // or changes dimensions (tab reveal, side-by-side reflow, window resize).
+    // The first time it has a size, the initial view is applied (see above).
     const ro = new ResizeObserver(() => {
       map.invalidateSize()
+      applyInitialView()
     })
-    ro.observe(containerRef.current)
+    ro.observe(container)
 
     // Destroy on unmount — React StrictMode double-mounts in dev would otherwise
     // leak map instances / throw "Map container is already initialized".
     return () => {
       ro.disconnect()
+      bySlug.clear()
       map.remove()
     }
   }, [
@@ -452,7 +473,6 @@ export default function SpotMap({
     pointsKey,
     fitNearbyBounds,
     showLabels,
-    minLabelZoom,
     router,
   ])
 
@@ -464,13 +484,92 @@ export default function SpotMap({
     )
   }
 
+  const showNearbyLabel = (slug: string, show: boolean) => {
+    const marker = markerBySlug.current.get(slug)
+    if (show) marker?.openTooltip()
+    else marker?.closeTooltip()
+  }
+
   return (
     <div>
-      <div
-        ref={containerRef}
-        style={{ height: MAP_HEIGHT, width: '100%' }}
-        aria-label={`Map showing ${name}`}
-      />
+      {/* The slide-out is a sibling of the Leaflet container (not inside it), so
+          scrolling/clicking the panel never pans or zooms the map. */}
+      {/* `isolate` gives the map its own stacking context, so Leaflet's internal
+          z-indexes (panes 200–700, controls 1000) can't paint over the sticky
+          site header and tab bar when the page scrolls. */}
+      <div className="relative isolate overflow-hidden" style={{ height: MAP_HEIGHT }}>
+        <div
+          ref={containerRef}
+          style={{ height: '100%', width: '100%' }}
+          aria-label={`Map showing ${name}`}
+        />
+
+        {nearby.length > 0 && (
+          <>
+            {/* Toggle: bottom-left, clear of the zoom (top-left), layers
+                (top-right) and attribution (bottom-right) controls. */}
+            <button
+              type="button"
+              aria-expanded={nearbyOpen}
+              aria-controls={nearbyPanelId}
+              ref={toggleRef}
+              onClick={() => setNearby(true)}
+              hidden={nearbyOpen}
+              className="absolute bottom-3 left-3 z-[1001] flex items-center gap-1.5 rounded-[5px] bg-box px-3 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-header shadow-md ring-1 ring-header/20 transition-colors hover:text-green-dark"
+            >
+              <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full border-2 border-green-dark bg-green-light" />
+              Nearby spots ({nearby.length})
+            </button>
+
+            <aside
+              id={nearbyPanelId}
+              aria-label="Nearby spots"
+              inert={!nearbyOpen}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setNearby(false)
+              }}
+              className={`absolute inset-y-0 left-0 z-[1000] flex w-[min(280px,85vw)] flex-col bg-box/95 shadow-lg backdrop-blur transition-transform duration-300 ease-out ${
+                nearbyOpen ? 'translate-x-0' : '-translate-x-full'
+              }`}
+            >
+              <div className="flex items-center justify-between border-b border-body px-4 py-3">
+                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-header">
+                  Nearby spots
+                </h3>
+                <button
+                  type="button"
+                  ref={closeRef}
+                  onClick={() => setNearby(false)}
+                  aria-label="Close nearby spots"
+                  className="rounded px-1.5 font-mono text-sm text-header hover:text-red-dark"
+                >
+                  ✕
+                </button>
+              </div>
+              <ul className="flex-1 divide-y divide-body overflow-y-auto">
+                {nearby.map((n) => (
+                  <li key={n.slug}>
+                    <Link
+                      href={`/spots/${n.slug}`}
+                      onMouseEnter={() => showNearbyLabel(n.slug, true)}
+                      onMouseLeave={() => showNearbyLabel(n.slug, false)}
+                      onFocus={() => showNearbyLabel(n.slug, true)}
+                      onBlur={() => showNearbyLabel(n.slug, false)}
+                      className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm text-ink hover:bg-body hover:text-green-dark"
+                    >
+                      <span className="min-w-0">{n.name}</span>
+                      <span className="shrink-0 font-mono text-xs text-header/70">
+                        {n.distanceNmi.toFixed(1)} nmi
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          </>
+        )}
+      </div>
+
       {/* Quiet legal line beneath the Leaflet canvas (not inside it). The SST view
           has its own footer, so only the chart view carries this. */}
       {!sstOverlay && (
@@ -485,33 +584,6 @@ export default function SpotMap({
         >
           Charts for reference only — not for navigation.
         </p>
-      )}
-
-      {/* Nearby spots caption + a horizontal, wrapping list of linked names. The
-          seafoam markers carry no always-on label, so this is the readable index
-          of what's nearby; each name is a soft-nav <Link> to the spot page. */}
-      {nearby.length > 0 && (
-        <div className="px-2 pb-2 pt-1 text-xs">
-          <span className="font-mono uppercase tracking-wider text-header">
-            Nearby spots
-          </span>
-          <ul className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            {nearby.map((n) => (
-              <li key={n.slug}>
-                <Link
-                  href={`/spots/${n.slug}`}
-                  className="text-green-dark hover:underline"
-                >
-                  {n.name}
-                </Link>
-                <span className="text-header/50">
-                  {' · '}
-                  {n.distanceNmi.toFixed(1)} nmi
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
       )}
     </div>
   )

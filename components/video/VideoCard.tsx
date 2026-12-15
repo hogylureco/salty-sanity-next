@@ -17,6 +17,11 @@ export interface VideoCardProps {
   href: string
   /** External (YouTube) link → new tab; internal (video page) → soft nav. */
   external?: boolean
+  /**
+   * `stacked` (default): thumbnail on top, text below. `row`: thumbnail on the
+   * left at 50% of the card's width, date/region/title to its right.
+   */
+  layout?: 'stacked' | 'row'
 }
 
 function CameraIcon() {
@@ -67,14 +72,16 @@ export function VideoCard({
   thumbnailUrl,
   href,
   external = false,
+  layout = 'stacked',
 }: VideoCardProps) {
   const hasDate = Boolean(date)
   const hasRegion = Boolean(regionName)
+  const row = layout === 'row'
 
   return (
-    <article className="group relative box overflow-hidden p-0">
+    <article className={`group relative box overflow-hidden p-0 ${row ? 'flex items-stretch' : ''}`}>
       {/* 16:9 thumbnail, image bleeds to Box edge, scales subtly on hover. */}
-      <div className="relative aspect-video overflow-hidden bg-body">
+      <div className={`relative aspect-video overflow-hidden bg-body ${row ? 'w-1/2 shrink-0' : ''}`}>
         {thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -88,7 +95,7 @@ export function VideoCard({
         )}
         {/* Play overlay — semi-transparent circle + triangle, brightens on hover. */}
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden>
+          <svg width={row ? 36 : 56} height={row ? 36 : 56} viewBox="0 0 56 56" aria-hidden>
             <circle
               cx="28"
               cy="28"
@@ -100,7 +107,7 @@ export function VideoCard({
         </span>
       </div>
 
-      <div className="p-3">
+      <div className={row ? 'min-w-0 flex-1 self-center p-3' : 'p-3'}>
         {/* Meta row: camera + date · pin + region. Missing pieces drop cleanly. */}
         {(hasDate || hasRegion) && (
           <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-xs text-header">
@@ -133,7 +140,9 @@ export function VideoCard({
         )}
 
         {/* Title: Inconsolata 700, #333, 2-line clamp with ellipsis. */}
-        <h3 className="line-clamp-2 font-mono text-base font-bold leading-snug text-ink">
+        <h3
+          className={`font-mono font-bold leading-snug text-ink ${row ? 'line-clamp-3 text-sm' : 'line-clamp-2 text-base'}`}
+        >
           {title}
         </h3>
       </div>
